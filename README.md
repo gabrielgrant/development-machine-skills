@@ -43,6 +43,15 @@ when you enter the checkout. [Install repo-env and set up projects](skills/using
   Each thread will get its own worktree session on the machine and will
   survive across crashes and reboots.
 
+  To see which repos are being served (these are *user* units — plain
+  `systemctl` without `--user` lists none of them):
+
+  ```bash
+  systemctl --user list-units 'claude-rc@*' --all     # running / failed
+  systemctl --user list-unit-files 'claude-rc@*'      # enabled at boot
+  journalctl --user -u claude-rc@<repo> -n 50 --no-pager
+  ```
+
   For a session you also want to sit in
   locally, run `claude --remote-control` in tmux from the repo.
 

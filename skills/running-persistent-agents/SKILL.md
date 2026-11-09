@@ -64,10 +64,14 @@ Remote control refuses to start in an untrusted directory, and that
 dialog needs a terminal — the unit can't accept it for you. Untrusted,
 it crashloops until systemd gives up ("Start request repeated too
 quickly"), so read the journal rather than trusting `enable --now`'s
-exit code. The journal carries systemd's own lines plus
-environment-loading errors (stderr); the supervisor's status output is
-dropped — if a start fails without an obvious cause, add a drop-in with
-`StandardOutput=journal`, reproduce, then remove it.
+exit code. Accepting trust afterwards does not revive it: once the unit
+has hit its start limit, run `systemctl --user reset-failed
+claude-rc@<repo> && systemctl --user restart claude-rc@<repo>`.
+
+If `journalctl --user -u …` comes back empty for a unit that clearly
+ran, journald may be filing user-unit output only in the system journal
+(seen when the disk was nearly full). Read it there instead:
+`sudo journalctl _SYSTEMD_USER_UNIT=claude-rc@<repo>.service -n 50`.
 
 There is no headless way to accept trust, and one apparent way is a
 trap: `claude -p '…'` in an untrusted directory *runs and exits 0*
