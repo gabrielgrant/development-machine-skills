@@ -21,6 +21,9 @@ shell files land in the right home directory. Set `SERVER_CONFIG_DIR`
 in the shell where you run the commands. The default is
 `export SERVER_CONFIG_DIR="$HOME/server-config"`.
 
+If the server requires Tailscale before SSH is reachable, establish
+that connection first. [Tailscale first access](reference/tailscale-first-access.md)
+
 ## Bootstrap the managed base
 
 ### 1. Record the baseline
