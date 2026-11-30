@@ -5,6 +5,7 @@
 # manifest edit converges the machine. Idempotent: a clean second run is the
 # reproducibility test.
 set -euo pipefail
+umask 022
 
 SERVER_CONFIG_DIR="${SERVER_CONFIG_DIR:-$HOME/server-config}"
 HOST_DIR="$SERVER_CONFIG_DIR/host"
@@ -65,6 +66,7 @@ tmux
 build-essential
 pkg-config
 libssl-dev
+python3
 EOF
     CHANGED=1
 fi
@@ -110,7 +112,7 @@ fi
 CHEZMOI_CFG="$HOME/.config/chezmoi/chezmoi.toml"
 if [ ! -f "$CHEZMOI_CFG" ]; then
     mkdir -p "$(dirname "$CHEZMOI_CFG")"
-    printf 'sourceDir = "%s"\n' "$SERVER_CONFIG_DIR/dotfiles" > "$CHEZMOI_CFG"
+    printf 'sourceDir = "%s"\numask = 0o22\n' "$SERVER_CONFIG_DIR/dotfiles" > "$CHEZMOI_CFG"
     CHANGED=1
 fi
 
