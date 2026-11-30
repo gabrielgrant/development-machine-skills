@@ -55,19 +55,26 @@ Never install tools from a devbox `init_hook` (runs every shell entry).
 
 ## Agent skills and global agent config
 
-Skill packs (`npx skills add owner/repo`) are deliberate config, not
-tool-owned state: record each source repo, one per line, in
-`$SERVER_CONFIG_DIR/agent-skills.txt` and reinstall with
+For globally installed skill packs, record each source repo, one per line,
+in `$SERVER_CONFIG_DIR/agent-skills.txt`. Make Node, npm, and npx
+available before replaying the list. This example installs for both
+Codex and Claude Code. To target a different set of agents, edit the
+list after `--agent`.
 
 ```bash
-xargs -n1 npx -y skills add -y < "$SERVER_CONFIG_DIR/agent-skills.txt"
+(
+    while IFS= read -r repo; do
+        [ -n "$repo" ] || continue
+        npx -y skills add "$repo" --global --agent codex claude-code \
+            --skill '*' --yes </dev/null || exit
+    done < "$SERVER_CONFIG_DIR/agent-skills.txt"
+)
 ```
 
-(idempotent — rerunning converges). Do not vendor installed skill copies
-into chezmoi. Hand-edited global agent config (`~/.claude/CLAUDE.md`,
-`~/.claude/settings.json`) is ordinary dotfile territory: `chezmoi add`
-it. Session state and credentials under `~/.claude`/`~/.codex` stay
-unmanaged (backups only).
+Track hand-edited global agent configuration with chezmoi, such as
+`~/.claude/CLAUDE.md` and `~/.claude/settings.json`. Restore installed
+skill copies from the pack list. Keep session state and credentials
+in backups.
 
 ## After any install
 
