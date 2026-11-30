@@ -39,14 +39,13 @@ when you enter the checkout. [Install repo-env and set up projects](skills/using
 
   1. `claude` once in the repo to accept workspace trust
   2. `systemctl --user enable --now claude-rc@<repo>`
-  
+
   Each thread will get its own worktree session on the machine and will
   survive across crashes and reboots.
 
   For a session you also want to sit in
   locally, run `claude --remote-control` in tmux from the repo.
-  
-  
+
   More details in the
   [running-persistent-agents skill](skills/running-persistent-agents/SKILL.md)
   and the [Claude docs](https://code.claude.com/docs/en/remote-control).
