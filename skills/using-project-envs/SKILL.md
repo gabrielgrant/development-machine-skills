@@ -20,26 +20,29 @@ Two modes, chosen by ownership:
 `--in-repo` / `--overlay`. For a repo you control that already has an
 origin, prefer `--in-repo`.
 
-The `repo-env` tool (Rust, in this repo under `tools/repo-env/`) automates
-the mapping. It is a machine-level install and is recorded like one
-(installing-dev-tools level 5 — `cargo install` is the installer):
+## Install repo-env
+
+`repo-env` is built from Rust source. First provision Rust and Cargo
+through [installing-dev-tools](../installing-dev-tools/SKILL.md). If using
+rustup, install a toolchain, select a default, and record that setup
+in server-config. Check `cargo --version` from a fresh login shell.
+The installer can also find Cargo through `~/.cargo/env`.
+
+From this skill's directory, run:
 
 ```bash
-SKILL=~/.agents/skills/using-project-envs        # this skill's own dir
-cp "$SKILL"/templates/run_onchange_install-repo-env.sh "$SERVER_CONFIG_DIR/dotfiles/"
-chezmoi apply    # runs: cargo install --git … --rev <pinned> --root ~/.local repo-env
+cp templates/run_onchange_install-repo-env.sh "$SERVER_CONFIG_DIR/dotfiles/"
+chezmoi apply
 ```
 
-`--root ~/.local` lands the binary in `~/.local/bin` — the user-bin dir
-the setup keeps on PATH for every login shell, so systemd units
-(`bash -lc`) find it without `~/.cargo/env` — and records it in
-`~/.local/.crates.toml`, which the audit reads as the install record.
-Needs cargo (rustup, via installing-dev-tools) first; the script fails
-loudly until then and chezmoi retries on the next apply. Upgrade = bump
-the pinned rev in the script and commit; chezmoi reruns it on change.
-Persistent-agent units (running-persistent-agents) exec `repo-env`, so
-this comes before enabling any of them. On an unmanaged machine the
-same `cargo install` line, with those flags, is the ad hoc equivalent.
+The [chezmoi installer](templates/run_onchange_install-repo-env.sh) pins
+the source revision and uses Cargo's `--root ~/.local` to install in
+`~/.local/bin`. Cargo records the install in `~/.local/.crates.toml`,
+which the audit reads. Check `command -v repo-env` in a fresh login
+shell before enabling services that use it, then commit the installer
+to server-config. To upgrade, bump the pinned revision and rerun
+`chezmoi apply`. The same pinned Cargo invocation works directly on an
+unmanaged machine.
 
 ## Entering a repo for the first time
 
