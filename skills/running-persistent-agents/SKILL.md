@@ -5,6 +5,8 @@ description: Runs persistent, remotely-accessible coding agents on the dev machi
 
 # Running persistent agents
 
+For a Codex host, see [the Codex connection guide](reference/codex.md).
+
 One systemd unit instance per repo runs `claude remote-control` as a
 supervisor. Every thread opened in claude.ai/code or the mobile app
 becomes its own session in its own git worktree on this machine; all
