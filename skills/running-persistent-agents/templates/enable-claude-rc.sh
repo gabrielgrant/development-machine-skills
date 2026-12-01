@@ -3,8 +3,10 @@
 # Drop into $SERVER_CONFIG_DIR/host/scripts.d/ — apply.sh runs it. Idempotent.
 #
 # The claude-rc@.service template itself is dotfile-layer state (chezmoi).
-# What is NOT dotfile state, and so lives here, is the linger flag and the
-# list of repos that should have a supervisor. See the
+# What is NOT dotfile state, and so lives in the host layer, is the linger
+# flag and the list of repos that should have a supervisor. The list is data,
+# kept apart in host/claude-rc-repos.txt, so this script is identical on every
+# machine and updates by copying the template. See the
 # running-persistent-agents skill.
 #
 # A supervisor refuses to start in a directory whose workspace trust has not
@@ -13,11 +15,19 @@
 # to run for the rest instead of leaving a crashlooping unit behind.
 set -euo pipefail
 
-# The manifest: directory names under ~/repos. Edit this list; it is the
-# record of which repos are meant to have a supervisor.
-REPOS=(
-    # my-project
-)
+SERVER_CONFIG_DIR="${SERVER_CONFIG_DIR:-$HOME/server-config}"
+# The manifest: directory names under ~/repos, one per line, # comments.
+# It is the record of which repos are meant to have a supervisor;
+# `new-project --serve <repo>` appends to it.
+REPOS_FILE="$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"
+REPOS=()
+if [ -f "$REPOS_FILE" ]; then
+    while read -r line; do
+        line="${line%%#*}"
+        line="${line//[[:space:]]/}"
+        [ -n "$line" ] && REPOS+=("$line")
+    done < "$REPOS_FILE"
+fi
 
 UNIT_TEMPLATE="$HOME/.config/systemd/user/claude-rc@.service"
 CLAUDE_JSON="$HOME/.claude.json"
@@ -45,7 +55,7 @@ sys.exit(0 if d.get("projects", {}).get(sys.argv[2], {}).get("hasTrustDialogAcce
 PY
 }
 
-for repo in "${REPOS[@]}"; do
+for repo in "${REPOS[@]+"${REPOS[@]}"}"; do
     if [ ! -d "$HOME/repos/$repo" ]; then
         echo "==> ~/repos/$repo missing; skipping claude-rc@$repo"
         continue

@@ -29,15 +29,18 @@ SKILL=~/.agents/skills/running-persistent-agents      # this skill's own dir
 cp "$SKILL"/templates/claude-rc@.service ~/.config/systemd/user/
 chezmoi add ~/.config/systemd/user/claude-rc@.service
 cp "$SKILL"/templates/enable-claude-rc.sh "$SERVER_CONFIG_DIR/host/scripts.d/"
+touch "$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"     # the repo list: data
 ```
 
 Commit in the server-config repo (`~/server-config`) like any
 deliberate machine change. `chezmoi add` records the unit template
 only. The linger flag and *which repos are enabled* aren't dotfile
 state and would otherwise be pure drift — a rebuilt machine gets the
-unit template back and no supervisors. Both live in the host script
-instead: `enable-claude-rc.sh` sets linger and enables a `REPOS` list
-that you edit as the record, and `host/apply.sh` runs it. It enables
+unit template back and no supervisors. Both live in the host layer
+instead: `enable-claude-rc.sh` sets linger and enables the repos listed
+in `host/claude-rc-repos.txt` (one per line, the record), and
+`host/apply.sh` runs it. The script carries no machine state, so to
+update it, copy the template over it again. It enables
 only repos whose workspace trust is already recorded and prints the
 command for the rest, so a rebuild never leaves a crashlooping unit
 behind (see the trust note below).

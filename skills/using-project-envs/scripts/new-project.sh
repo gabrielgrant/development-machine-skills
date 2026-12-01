@@ -29,6 +29,7 @@ set -euo pipefail
 
 SERVER_CONFIG_DIR="${SERVER_CONFIG_DIR:-$HOME/server-config}"
 ENABLE_SCRIPT="$SERVER_CONFIG_DIR/host/scripts.d/enable-claude-rc.sh"
+REPOS_FILE="$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"
 CLAUDE_JSON="$HOME/.claude.json"
 
 serve=""
@@ -149,23 +150,16 @@ if ! trusted; then
     echo "==> trust recorded"
 fi
 
-# The host script's REPOS list is the record of what should be served, and it
-# already owns linger, the trust check and enabling. Add to it, then run it,
-# so enabling logic lives in exactly one place.
-if ! grep -qE "^[[:space:]]*$repo\$" "$ENABLE_SCRIPT"; then
-    echo "==> recording $repo in $ENABLE_SCRIPT"
-    python3 - "$ENABLE_SCRIPT" "$repo" <<'PY'
-import re, sys
-path, repo = sys.argv[1], sys.argv[2]
-with open(path) as f:
-    s = f.read()
-# Insert before the ")" that closes the REPOS array.
-new, n = re.subn(r"(REPOS=\((?:[^)]*?))(\n\))", rf"\g<1>\n    {repo}\g<2>", s, count=1)
-if n != 1:
-    sys.exit("could not find the REPOS=( ... ) block to edit")
-with open(path, "w") as f:
-    f.write(new)
-PY
+# The manifest is the record of what should be served; the host script reads
+# it and owns linger, the trust check and enabling. Add to it, then run the
+# script, so enabling logic lives in exactly one place.
+if ! grep -qxF "$repo" "$REPOS_FILE" 2>/dev/null; then
+    echo "==> recording $repo in $REPOS_FILE"
+    # Don't glue the name onto a last line that lacks its newline.
+    if [ -s "$REPOS_FILE" ] && [ -n "$(tail -c1 "$REPOS_FILE")" ]; then
+        echo >> "$REPOS_FILE"
+    fi
+    echo "$repo" >> "$REPOS_FILE"
     echo "    commit $SERVER_CONFIG_DIR when you're happy with it"
 fi
 
