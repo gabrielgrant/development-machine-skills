@@ -45,8 +45,10 @@ behind (see the trust note below).
 Once per repo, lazily — whenever a repo should first host a persistent
 agent (its environment should already be set up per using-project-envs,
 since the unit launches through `repo-env exec`). `new-project --serve
-<repo>` (using-project-envs) does all of the below except the trust
-dialog, for a new or existing repo; by hand:
+<repo>` (using-project-envs) does all of the below for a new or
+existing repo: if the directory is untrusted it opens `claude` for you
+to accept the dialog, closes it once the acceptance is recorded, then
+records and enables the unit. By hand:
 
 ```bash
 cd ~/repos/<repo> && claude    # once: accept the workspace trust dialog, then quit

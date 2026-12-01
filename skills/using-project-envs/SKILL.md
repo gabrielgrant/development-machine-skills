@@ -52,6 +52,7 @@ unmanaged machine.
 ```bash
 new-project my-thing            # ~/repos/my-thing, created if absent
 new-project --serve my-thing    # ...and give it a persistent agent
+new-project --serve existing    # serve a repo that's already set up
 new-project --in-repo ~/repos/a-clone   # a repo you own that has an origin
 ```
 
@@ -62,9 +63,13 @@ worktree-spawning agents (running-persistent-agents). It commits only
 the environment files: it also runs on directories that already have
 content, where a blind `git add -A` on a repo with no `.gitignore` is
 how build output and secrets get committed. Anything else is reported,
-not staged. With `--serve` it appends the repo to the `REPOS` list in
+not staged. With `--serve` it first gets workspace trust — opening
+`claude` for the person to accept the dialog (it defaults to "No"),
+then closing it once `~/.claude.json` records the acceptance — and
+then appends the repo to the `REPOS` list in
 `host/scripts.d/enable-claude-rc.sh` and runs it, so enabling lives in
-one place.
+one place. Run from a terminal with neither `--serve` nor `--no-serve`,
+it asks.
 
 The four entry shapes — empty directory, directory with files but no
 git, a repo with history, a clone — differ on only two axes: whether

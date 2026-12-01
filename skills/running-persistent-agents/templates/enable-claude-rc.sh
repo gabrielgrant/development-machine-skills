@@ -52,12 +52,17 @@ for repo in "${REPOS[@]}"; do
     fi
     if ! trusted "$repo"; then
         echo "==> claude-rc@$repo: workspace not trusted yet."
-        echo "    Run once in a terminal, then rerun this script:"
-        echo "      cd ~/repos/$repo && claude   # accept the trust dialog, then quit"
+        echo "    From a terminal, run:  new-project --serve $repo"
+        echo "    (or: cd ~/repos/$repo && claude, accept, quit, rerun this script)"
         continue
     fi
     if systemctl --user is-active --quiet "claude-rc@$repo"; then
         continue
+    fi
+    # A unit that crashlooped (e.g. started before trust was accepted) sits
+    # at its start limit until reset; enable --now alone won't revive it.
+    if systemctl --user is-failed --quiet "claude-rc@$repo"; then
+        systemctl --user reset-failed "claude-rc@$repo"
     fi
     echo "==> Enabling claude-rc@$repo"
     systemctl --user enable --now "claude-rc@$repo"

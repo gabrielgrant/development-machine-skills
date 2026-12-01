@@ -35,10 +35,15 @@ when you enter the checkout. [Install repo-env and set up projects](skills/using
 
 - **Claude:** A remote-controllable claude process allows multiple threads
   to be opened in [claude.ai/code](https://claude.ai/code) or the
-  native app. In a new project, run these two steps.
+  native app. For a new or existing repo, run
 
-  1. `claude` once in the repo to accept workspace trust
-  2. `systemctl --user enable --now claude-rc@<repo>`
+  ```bash
+  new-project --serve <repo>
+  ```
+
+  It opens `claude` once for you to accept workspace trust (if the
+  repo isn't trusted yet), closes it, and enables `claude-rc@<repo>`.
+  Plain `new-project <repo>` asks whether to do this.
 
   Each thread will get its own worktree session on the machine and will
   survive across crashes and reboots.
