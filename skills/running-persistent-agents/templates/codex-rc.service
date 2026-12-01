@@ -1,0 +1,43 @@
+# Keeps Codex's machine-wide remote-control daemon running.
+#   Install:  ~/.config/systemd/user/codex-rc.service
+#   Enable:   systemctl --user enable --now codex-rc
+#   Once:     loginctl enable-linger "$USER"   # keep running after logout/reboot
+#
+# Unlike claude-rc@ there is one of these per machine, not per repo: a
+# single Codex app-server serves every project, chosen from the app.
+#
+# `codex remote-control start` launches Codex's own managed daemon (the app
+# server plus an updater loop that restarts it for updates; the desktop
+# app's SSH connections use the same daemon). It is not a foreground process
+# to supervise directly -- `--no-daemon` would drop the updater and the
+# control socket SSH clients proxy to. Codex has no boot or crash recovery
+# of its own (its updater restarts the server only if it is running), so
+# this loop supplies both: `start` is a ~70ms no-op while the daemon is up,
+# and relaunches it within a minute if it is not.
+#
+# The daemon detaches (setsid) but stays in this unit's cgroup, so stopping
+# the unit stops Codex: ExecStop asks it to shut down gracefully first.
+# If a daemon was already running when the unit started (launched by hand),
+# the loop sees it as running and leaves it be; it moves under the unit at
+# the next reboot.
+
+[Unit]
+Description=Codex remote control daemon (keepalive)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# bash -lc for ~/.local/bin (where codex lives) and the rest of the login
+# shell layer; systemd --user inherits none of it. Threads don't depend on
+# this environment: Codex builds each thread's shell from an interactive
+# login shell snapshot.
+ExecStart=/bin/bash -lc 'last=; while :; do out=$(codex remote-control start --json 2>&1); case "$out" in *alreadyRunning*) s=running ;; *) s="$out" ;; esac; [ "$s" != "$last" ] && echo "$s"; last=$s; sleep 60; done'
+ExecStop=/bin/bash -lc 'codex remote-control stop'
+Restart=always
+RestartSec=10
+# Codex gives running work 60s to finish on shutdown.
+TimeoutStopSec=90
+
+[Install]
+WantedBy=default.target

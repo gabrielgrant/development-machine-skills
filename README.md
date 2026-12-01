@@ -63,7 +63,9 @@ when you enter the checkout. [Install repo-env and set up projects](skills/using
   More details in the
   [running-persistent-agents skill](skills/running-persistent-agents/SKILL.md)
   and the [Claude docs](https://code.claude.com/docs/en/remote-control).
-- **Codex:** [Pair and connect to a remote server](skills/running-persistent-agents/reference/codex.md).
+- **Codex:** one daemon serves the whole machine, so nothing is set up
+  per repo. [Pair once](skills/running-persistent-agents/reference/codex.md),
+  then enable `codex-rc.service` so it survives reboots and crashes.
 - **Containerized agents:** [Run a project in a container](https://github.com/gabrielgrant/opencode-docker-glibc)
   with its own environment.
 

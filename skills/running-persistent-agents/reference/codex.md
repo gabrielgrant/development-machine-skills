@@ -27,8 +27,46 @@ codex remote-control pair
 Enter the short-lived pairing code under **Settings → Coding →
 Connections → Control other devices** in a compatible desktop app signed
 in to the same ChatGPT account and workspace. Open a project on the
-host and verify that you can reconnect after closing the SSH session.
-Check again after a reboot if you need unattended access. [Codex CLI pairing implementation](https://github.com/openai/codex/blob/main/codex-rs/cli/src/remote_control_cmd.rs)
+host and verify that you can reconnect after closing the SSH session. [Codex CLI pairing implementation](https://github.com/openai/codex/blob/main/codex-rs/cli/src/remote_control_cmd.rs)
+
+## Keep it running
+
+`start` launches Codex's managed daemon: one app server for the whole
+machine (any project, chosen from the app) plus an updater loop that
+restarts it for updates. The desktop app's SSH connection proxies to
+the same daemon. Nothing brings it back after a reboot, and the updater
+restarts the server only while it is running, so a crash also leaves
+the machine unreachable until someone runs `start` again. [Daemon
+lifecycle](https://github.com/openai/codex/tree/main/codex-rs/app-server-daemon/src)
+
+`templates/codex-rc.service` closes both gaps. It runs `codex
+remote-control start` every minute, which takes about 70 ms and does
+nothing while the daemon is up. The daemon lives in the unit's cgroup,
+so `systemctl --user stop codex-rc` shuts it down gracefully. Don't
+use `--no-daemon` instead: it drops the updater and the control socket
+that SSH clients use. Install it like the claude-rc unit, as dotfile
+state, with enabling in the host layer:
+
+```bash
+SKILL=~/.agents/skills/running-persistent-agents
+cp "$SKILL"/templates/codex-rc.service ~/.config/systemd/user/
+chezmoi add ~/.config/systemd/user/codex-rc.service
+cp "$SKILL"/templates/enable-codex-rc.sh "$SERVER_CONFIG_DIR/host/scripts.d/"
+bash "$SERVER_CONFIG_DIR/host/scripts.d/enable-codex-rc.sh"
+```
+
+There is no per-repo step and no trust gate to script around. Codex
+keeps project trust under `[projects."<path>"]` in
+`~/.codex/config.toml`, and the app asks when it opens a project.
+
+## Project environments
+
+Codex threads do not get a repo's devbox/direnv environment. Each
+thread's shell comes from a snapshot of an interactive login shell in
+the thread's directory, so `.bashrc` (nvm, Devbox Global) applies, but
+direnv only loads from the prompt hook, which a snapshot never reaches.
+A thread has the repo's tools only when the agent runs commands through
+`repo-env exec …` itself (using-project-envs).
 
 ## Connect through the desktop app over SSH
 
