@@ -125,6 +125,9 @@ The test is "did this process's ancestry pass through an interactive
 shell prompt inside the repo?" — if unsure, `repo-env exec` is always
 correct (direnv makes it a no-op when the env is already loaded).
 
+Why Claude Code and Codex need different handling, and what each
+needs, is in [reference/agent-harnesses.md](reference/agent-harnesses.md).
+
 ### Codex threads
 
 Codex's remote-control daemon starts every thread without passing
@@ -149,7 +152,8 @@ Then approve it once per machine: open `codex` in a terminal, run
 `/hooks`, and trust the hook. Codex stores the approval as a hash in
 `~/.codex/config.toml`, which Codex rewrites and chezmoi does not track.
 An unapproved hook is skipped without any warning, so check after a
-rebuild or after editing the hook, which invalidates the hash.
+rebuild. The hash covers the hook's entry in `hooks.json`, not the
+script, so editing the script needs no new approval.
 
 The `permissionDecision: "allow"` it returns only carries the rewritten
 command. Codex's approval policy still applies to that command. Rules

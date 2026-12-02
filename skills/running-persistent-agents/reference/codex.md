@@ -68,7 +68,8 @@ direnv only loads from the prompt hook, which a snapshot never reaches.
 The global `PreToolUse` hook in
 [using-project-envs](../../using-project-envs/SKILL.md#codex-threads)
 wraps each shell command in `repo-env exec` where the repo has an
-allowed `.envrc`.
+allowed `.envrc`. For why Claude Code needs no such hook, see
+[agent-harnesses.md](../../using-project-envs/reference/agent-harnesses.md).
 
 ## Connect through the desktop app over SSH
 
