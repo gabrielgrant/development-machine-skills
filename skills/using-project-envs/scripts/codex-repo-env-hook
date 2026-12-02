@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""Codex PreToolUse hook: run shell commands inside the repo's environment.
+"""Codex hook: run shell commands inside the repo's environment.
 
 Codex threads started by the remote-control daemon never pass through an
 interactive shell in the repo, so direnv's prompt hook never loads the
-repo's devbox/direnv environment for them. This hook rewrites each shell
-command to `repo-env exec bash -c '<command>'` when, and only when, that
-is safe:
+repo's devbox/direnv environment for them (see
+reference/agent-harnesses.md). Registered for three events:
 
-  - the command's working directory is inside a git repo whose root has an
-    .envrc (repo-env setup writes one in both in-repo and overlay modes);
-  - direnv has allowed that .envrc (a blocked one makes `direnv exec`
-    refuse to run the command at all);
-  - the command isn't already wrapped in repo-env exec / direnv exec.
+PreToolUse (matcher Bash)
+    Rewrites the command to `repo-env exec bash -c '<command>'` when the
+    command's directory is in a git repo whose root .envrc direnv has
+    allowed, and the command isn't already wrapped. If the .envrc is
+    blocked, the command runs unwrapped (`direnv exec` would refuse to run
+    it at all) and the agent is told why its tools may be missing, on every
+    such command, since this is exactly when they go missing. Anything
+    else passes through silently.
 
-Anything else passes through untouched, so repos without an environment
-and directories outside git behave exactly as before. Set
-REPO_ENV_HOOK=0 in Codex's environment to turn it off.
+SessionStart, SubagentStart
+    Tells the thread (or subagent) once what to expect: commands are
+    wrapped, or the .envrc is blocked. Says nothing where there is no
+    environment.
+
+Set REPO_ENV_HOOK=0 in Codex's environment to turn it off.
 
 Install: ~/.local/bin/codex-repo-env-hook, referenced from
 ~/.codex/hooks.json; approve it once in Codex's /hooks screen. See
@@ -27,12 +32,27 @@ import shlex
 import subprocess
 import sys
 
-
-def passthrough():
-    sys.exit(0)
+WRAPPED = (
+    "Shell commands in {root} run inside the repo's project environment: a "
+    "hook rewrites each one to `repo-env exec bash -c '<command>'`, so the "
+    "tools and variables declared in its devbox.json/.envrc are available. "
+    "The `direnv: loading` line on stderr comes from that wrapper. Don't add "
+    "`repo-env exec` yourself, and add missing tools to the project "
+    "environment (`devbox add`) rather than installing them ad hoc."
+)
+BLOCKED = (
+    "{root}/.envrc is not allowed by direnv, so the repo's project "
+    "environment is NOT loaded and its declared tools may be missing. Ask the "
+    "user to review it and run `direnv allow {root}`; don't run that yourself."
+)
+UNCHECKED = (
+    "Couldn't check {root}'s project environment ({error}), so commands are "
+    "running without it."
+)
 
 
 def run(args, cwd):
+    """stdout of a successful command, else None."""
     try:
         out = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
@@ -40,47 +60,64 @@ def run(args, cwd):
     return out.stdout if out.returncode == 0 else None
 
 
-def main():
-    if os.environ.get("REPO_ENV_HOOK", "1") == "0":
-        passthrough()
-    try:
-        event = json.load(sys.stdin)
-    except ValueError:
-        passthrough()
-    command = (event.get("tool_input") or {}).get("command")
-    cwd = event.get("cwd")
-    if not isinstance(command, str) or not command.strip() or not cwd or not os.path.isdir(cwd):
-        passthrough()
-    if command.lstrip().startswith(("repo-env exec", "direnv exec")):
-        passthrough()
-
+def env_state(cwd):
+    """(state, root, error) where state is none / allowed / blocked / unchecked."""
+    if not cwd or not os.path.isdir(cwd):
+        return "none", None, None
     root = run(["git", "rev-parse", "--show-toplevel"], cwd)
     if not root:
-        passthrough()
+        return "none", None, None
     root = root.strip()
     if not os.path.isfile(os.path.join(root, ".envrc")):
-        passthrough()
-
-    # foundRC.allowed: 0 = allowed, 1 = not allowed, 2 = denied.
+        return "none", root, None
     status = run(["direnv", "status", "--json"], root)
     try:
+        # foundRC.allowed: 0 = allowed, 1 = not allowed, 2 = denied.
         allowed = json.loads(status)["state"]["foundRC"]["allowed"]
-    except (TypeError, ValueError, KeyError):
-        passthrough()
-    if allowed != 0:
-        passthrough()
+    except (TypeError, ValueError, KeyError) as err:
+        return "unchecked", root, "direnv status failed" if status is None else repr(err)
+    return ("allowed" if allowed == 0 else "blocked"), root, None
 
-    wrapped = "repo-env exec bash -c " + shlex.quote(command)
-    json.dump(
-        {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "allow",
-                "updatedInput": {"command": wrapped},
-            }
-        },
-        sys.stdout,
-    )
+
+def reply(event, **fields):
+    json.dump({"hookSpecificOutput": {"hookEventName": event, **fields}}, sys.stdout)
+
+
+def on_start(event, payload):
+    state, root, error = env_state(payload.get("cwd"))
+    message = {"allowed": WRAPPED, "blocked": BLOCKED, "unchecked": UNCHECKED}.get(state)
+    if message:
+        reply(event, additionalContext=message.format(root=root, error=error))
+
+
+def on_pre_tool_use(payload):
+    command = (payload.get("tool_input") or {}).get("command")
+    if not isinstance(command, str) or not command.strip():
+        return
+    if command.lstrip().startswith(("repo-env exec", "direnv exec")):
+        return
+    state, root, error = env_state(payload.get("cwd"))
+    if state == "allowed":
+        wrapped = "repo-env exec bash -c " + shlex.quote(command)
+        reply("PreToolUse", permissionDecision="allow", updatedInput={"command": wrapped})
+    elif state == "blocked":
+        reply("PreToolUse", additionalContext=BLOCKED.format(root=root))
+    elif state == "unchecked":
+        reply("PreToolUse", additionalContext=UNCHECKED.format(root=root, error=error))
+
+
+def main():
+    if os.environ.get("REPO_ENV_HOOK", "1") == "0":
+        return
+    try:
+        payload = json.load(sys.stdin)
+    except ValueError:
+        return
+    event = payload.get("hook_event_name")
+    if event in ("SessionStart", "SubagentStart"):
+        on_start(event, payload)
+    elif event == "PreToolUse":
+        on_pre_tool_use(payload)
 
 
 if __name__ == "__main__":

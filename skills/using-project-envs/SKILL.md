@@ -141,6 +141,14 @@ run the command, so the hook skips it. It only runs under Codex, not in
 other bash shells. Set `REPO_ENV_HOOK=0` in Codex's environment to
 turn it off.
 
+The same script is also registered for `SessionStart` and
+`SubagentStart`, so each thread and each subagent is told once that its
+commands are wrapped, and not to add `repo-env exec` or install tools
+outside the environment. Where the `.envrc` is blocked, the agent is told
+on every command to ask you to run `direnv allow`, because that is
+exactly when its tools go missing. If the hook can't check the
+environment, it says so. Where there is no environment it stays silent.
+
 ```bash
 SKILL=~/.agents/skills/using-project-envs
 install -m 755 "$SKILL"/scripts/codex-repo-env-hook ~/.local/bin/
@@ -149,7 +157,8 @@ chezmoi add ~/.local/bin/codex-repo-env-hook ~/.codex/hooks.json
 ```
 
 Then approve it once per machine: open `codex` in a terminal, run
-`/hooks`, and trust the hook. Codex stores the approval as a hash in
+`/hooks`, and trust its three entries. Codex's interactive screens
+show "hooks need review" until you do. Codex stores the approval as a hash in
 `~/.codex/config.toml`, which Codex rewrites and chezmoi does not track.
 An unapproved hook is skipped without any warning, so check after a
 rebuild. The hash covers the hook's entry in `hooks.json`, not the

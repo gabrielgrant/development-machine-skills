@@ -86,10 +86,18 @@ What Codex needs:
    `hooks.json` (event, matcher, command string), not the script it
    runs. Editing `hooks.json` requires approving it again; editing
    the script does not.
-2. **Codex threads in worktrees aren't covered yet.** In overlay mode,
-   a worktree's git root has no `.envrc`, so commands there pass
-   through unwrapped. Whether Codex threads use worktrees on this
-   machine hasn't been checked.
+2. **Nothing for worktrees, yet.** In overlay mode, a worktree's git
+   root has no `.envrc`, so commands there would pass through
+   unwrapped. Codex hasn't used worktrees here so far: there is no
+   `~/.codex/worktrees`, and every recorded thread ran in a repo root.
+   Revisit if that changes. The hook would then need to find the
+   main checkout's `.envrc`.
+
+The same script also answers `SessionStart` and `SubagentStart`, so
+each thread and subagent is told once whether its commands are wrapped.
+Subagents' shell commands go through `PreToolUse` like any other, so
+they get the wrapping either way. Only the explanation needs the
+separate event.
 
 ## Caveats common to both
 
@@ -100,5 +108,9 @@ What Codex needs:
   Codex command. Claude pays it once, at supervisor start.
 - `direnv exec` prints `direnv: loading …` on stderr.
   `DIRENV_LOG_FORMAT=` did not silence it here.
-- Untested: wrapped commands inside Codex's sandbox. Loading direnv or
-  devbox may need to write `~/.cache/direnv` or the repo's `.devbox`.
+- Codex's sandbox doesn't work on this VPS at all: bubblewrap fails
+  with `loopback: Failed RTM_NEWADDR: Operation not permitted` even for
+  `true`. So Codex threads ask for every command to run unsandboxed,
+  and wrapped commands run unsandboxed too. Where the sandbox works,
+  test the wrapping inside it. Loading direnv or devbox may need to
+  write `~/.cache/direnv` or the repo's `.devbox`.

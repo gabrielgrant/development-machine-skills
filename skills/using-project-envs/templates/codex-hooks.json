@@ -1,16 +1,14 @@
 {
-  "description": "Run Codex shell commands inside the repo's devbox/direnv environment (using-project-envs).",
+  "description": "Run Codex shell commands inside the repo's devbox/direnv environment, and tell each thread about it (using-project-envs).",
   "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "\"$HOME/.local/bin/codex-repo-env-hook\"" } ] }
+    ],
+    "SubagentStart": [
+      { "hooks": [ { "type": "command", "command": "\"$HOME/.local/bin/codex-repo-env-hook\"" } ] }
+    ],
     "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$HOME/.local/bin/codex-repo-env-hook\""
-          }
-        ]
-      }
+      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "\"$HOME/.local/bin/codex-repo-env-hook\"" } ] }
     ]
   }
 }
