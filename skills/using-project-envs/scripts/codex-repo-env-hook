@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Codex PreToolUse hook: run shell commands inside the repo's environment.
+
+Codex threads started by the remote-control daemon never pass through an
+interactive shell in the repo, so direnv's prompt hook never loads the
+repo's devbox/direnv environment for them. This hook rewrites each shell
+command to `repo-env exec bash -c '<command>'` when, and only when, that
+is safe:
+
+  - the command's working directory is inside a git repo whose root has an
+    .envrc (repo-env setup writes one in both in-repo and overlay modes);
+  - direnv has allowed that .envrc (a blocked one makes `direnv exec`
+    refuse to run the command at all);
+  - the command isn't already wrapped in repo-env exec / direnv exec.
+
+Anything else passes through untouched, so repos without an environment
+and directories outside git behave exactly as before. Set
+REPO_ENV_HOOK=0 in Codex's environment to turn it off.
+
+Install: ~/.local/bin/codex-repo-env-hook, referenced from
+~/.codex/hooks.json; approve it once in Codex's /hooks screen. See
+using-project-envs.
+"""
+import json
+import os
+import shlex
+import subprocess
+import sys
+
+
+def passthrough():
+    sys.exit(0)
+
+
+def run(args, cwd):
+    try:
+        out = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+def main():
+    if os.environ.get("REPO_ENV_HOOK", "1") == "0":
+        passthrough()
+    try:
+        event = json.load(sys.stdin)
+    except ValueError:
+        passthrough()
+    command = (event.get("tool_input") or {}).get("command")
+    cwd = event.get("cwd")
+    if not isinstance(command, str) or not command.strip() or not cwd or not os.path.isdir(cwd):
+        passthrough()
+    if command.lstrip().startswith(("repo-env exec", "direnv exec")):
+        passthrough()
+
+    root = run(["git", "rev-parse", "--show-toplevel"], cwd)
+    if not root:
+        passthrough()
+    root = root.strip()
+    if not os.path.isfile(os.path.join(root, ".envrc")):
+        passthrough()
+
+    # foundRC.allowed: 0 = allowed, 1 = not allowed, 2 = denied.
+    status = run(["direnv", "status", "--json"], root)
+    try:
+        allowed = json.loads(status)["state"]["foundRC"]["allowed"]
+    except (TypeError, ValueError, KeyError):
+        passthrough()
+    if allowed != 0:
+        passthrough()
+
+    wrapped = "repo-env exec bash -c " + shlex.quote(command)
+    json.dump(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "allow",
+                "updatedInput": {"command": wrapped},
+            }
+        },
+        sys.stdout,
+    )
+
+
+if __name__ == "__main__":
+    main()

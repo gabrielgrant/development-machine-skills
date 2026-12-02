@@ -109,7 +109,8 @@ installing an agent or any language toolchain on the target.
   the Skills CLI, provision Node with npm first. For example, install
   `nodejs_24` through Devbox Global and open a new login shell. Follow
   the [skill-pack instructions](../installing-dev-tools/SKILL.md#agent-skills-and-global-agent-config)
-  to record and replay the pack.
+  to record and replay the pack. For Codex, install and approve the
+  [repo-environment hook](../using-project-envs/SKILL.md#codex-threads).
 - Install a Rust toolchain with Cargo before enabling the pinned
   `repo-env` installer. Follow the
   [project environment setup](../using-project-envs/SKILL.md#install-repo-env).

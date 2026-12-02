@@ -72,7 +72,13 @@ list after `--agent`.
 ```
 
 Track hand-edited global agent configuration with chezmoi, such as
-`~/.claude/CLAUDE.md` and `~/.claude/settings.json`. Restore installed
+`~/.claude/CLAUDE.md`, `~/.claude/settings.json` and
+`~/.codex/hooks.json`. The Codex hook that applies repo environments
+([using-project-envs](../using-project-envs/SKILL.md#codex-threads))
+also needs a one-time approval in Codex's `/hooks` screen on each
+machine. Codex stores that approval in its own untracked config, so a
+rebuild skips the hook without any warning until it is approved again.
+Restore installed
 skill copies from the pack list. Keep session state and credentials
 in backups.
 

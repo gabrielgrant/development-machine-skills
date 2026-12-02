@@ -125,6 +125,38 @@ The test is "did this process's ancestry pass through an interactive
 shell prompt inside the repo?" — if unsure, `repo-env exec` is always
 correct (direnv makes it a no-op when the env is already loaded).
 
+### Codex threads
+
+Codex's remote-control daemon starts every thread without passing
+through a repo prompt. Each thread's shell is a snapshot of an
+interactive login shell, so `.bashrc` applies but direnv never loads.
+A global `PreToolUse` hook rewrites each shell command to `repo-env exec
+bash -c '<command>'`. It does this only when the command's directory is
+in a git repo whose root `.envrc` direnv has allowed; anything else
+passes through. A blocked `.envrc` would make `direnv exec` refuse to
+run the command, so the hook skips it. It only runs under Codex, not in
+other bash shells. Set `REPO_ENV_HOOK=0` in Codex's environment to
+turn it off.
+
+```bash
+SKILL=~/.agents/skills/using-project-envs
+install -m 755 "$SKILL"/scripts/codex-repo-env-hook ~/.local/bin/
+cp "$SKILL"/templates/codex-hooks.json ~/.codex/hooks.json   # merge if one exists
+chezmoi add ~/.local/bin/codex-repo-env-hook ~/.codex/hooks.json
+```
+
+Then approve it once per machine: open `codex` in a terminal, run
+`/hooks`, and trust the hook. Codex stores the approval as a hash in
+`~/.codex/config.toml`, which Codex rewrites and chezmoi does not track.
+An unapproved hook is skipped without any warning, so check after a
+rebuild or after editing the hook, which invalidates the hash.
+
+The `permissionDecision: "allow"` it returns only carries the rewritten
+command. Codex's approval policy still applies to that command. Rules
+that match command prefixes now see `repo-env exec bash -c …`. Each
+command in a devbox repo pays about 0.6 s of environment loading and
+prints a `direnv: loading` line on stderr.
+
 ## Devbox overlay vs Dev Container
 
 Default to the Devbox overlay. Reach for a Dev Container when you need OS

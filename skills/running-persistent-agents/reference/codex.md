@@ -65,8 +65,10 @@ Codex threads do not get a repo's devbox/direnv environment. Each
 thread's shell comes from a snapshot of an interactive login shell in
 the thread's directory, so `.bashrc` (nvm, Devbox Global) applies, but
 direnv only loads from the prompt hook, which a snapshot never reaches.
-A thread has the repo's tools only when the agent runs commands through
-`repo-env exec …` itself (using-project-envs).
+The global `PreToolUse` hook in
+[using-project-envs](../../using-project-envs/SKILL.md#codex-threads)
+wraps each shell command in `repo-env exec` where the repo has an
+allowed `.envrc`.
 
 ## Connect through the desktop app over SSH
 
