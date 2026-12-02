@@ -105,7 +105,9 @@ The base setup requires Bash and the SSH handoff. It can finish before
 installing an agent or any language toolchain on the target.
 
 - Install the agent CLI and its dependencies through
-  [installing-dev-tools](../installing-dev-tools/SKILL.md).
+  [installing-dev-tools](../installing-dev-tools/SKILL.md). The whole
+  agent setup, with its manual steps marked, is in
+  [reference/agent-setup.md](reference/agent-setup.md).
 - Install the skill pack. Until then, agents read the skills from the
   checkout. The Skills CLI needs Node with npm/npx in a login shell, so
   provision Node first, then follow the
