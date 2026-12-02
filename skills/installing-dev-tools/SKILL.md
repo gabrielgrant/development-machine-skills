@@ -71,6 +71,42 @@ list after `--agent`.
 )
 ```
 
+Installed copies don't update themselves, so refresh them whenever the
+packs change, and as part of a machine audit. `--discover` also installs
+skills added to a source since it was first installed; plain `update`
+only refreshes the ones already there:
+
+```bash
+npx -y skills update --global --discover --yes </dev/null
+```
+
+`--skill '*'` installs every skill the source repo exposes. The Skills
+CLI finds skills under `skills/`, and also in the source repo's own
+agent directories (`.agents/skills`, `.claude/skills`). Those are often
+the repo's internal development skills, which you don't want. If a
+listing shows any, name the skills you want with `--skill <name>`
+instead. A source repo can hide internal skills by setting
+`metadata: {internal: true}` in their frontmatter.
+
+### Skills for one repo
+
+A pack whose skills only matter in some repos belongs in those repos,
+not the global list. Global skills are offered in every session, and a
+skill with an eager description will act in repos that don't use its
+workflow. In each repo that uses the pack, install without `--global`:
+
+```bash
+npx -y skills add <owner/repo> --agent codex claude-code \
+    --skill <name> --yes </dev/null
+```
+
+This writes `.agents/skills/` (Codex), `.claude/skills/` (symlinks for
+Claude Code) and `skills-lock.json`. Commit all three in repos you
+own; `npx skills install` restores them and `npx skills update -p`
+refreshes them. Don't commit them to third-party repos.
+
+### Global agent configuration
+
 Track hand-edited global agent configuration with chezmoi, such as
 `~/.claude/CLAUDE.md`, `~/.claude/settings.json` and
 `~/.codex/hooks.json`. The Codex hook that applies repo environments

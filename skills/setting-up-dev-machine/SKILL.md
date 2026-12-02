@@ -105,11 +105,13 @@ The base setup requires Bash and the SSH handoff. It can finish before
 installing an agent or any language toolchain on the target.
 
 - Install the agent CLI and its dependencies through
-  [installing-dev-tools](../installing-dev-tools/SKILL.md). If you use
-  the Skills CLI, provision Node with npm first. For example, install
-  `nodejs_24` through Devbox Global and open a new login shell. Follow
-  the [skill-pack instructions](../installing-dev-tools/SKILL.md#agent-skills-and-global-agent-config)
-  to record and replay the pack. For Codex, install and approve the
+  [installing-dev-tools](../installing-dev-tools/SKILL.md).
+- Install the skill pack. Until then, agents read the skills from the
+  checkout. The Skills CLI needs Node with npm/npx in a login shell, so
+  provision Node first, then follow the
+  [skill-pack instructions](../installing-dev-tools/SKILL.md#agent-skills-and-global-agent-config)
+  to record and replay the pack.
+- For Codex, install and approve the
   [repo-environment hook](../using-project-envs/SKILL.md#codex-threads).
 - Install a Rust toolchain with Cargo before enabling the pinned
   `repo-env` installer. Follow the
