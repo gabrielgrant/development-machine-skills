@@ -27,24 +27,35 @@ until someone does them again.
 
 ## Claude Code
 
-6. **Supervisor unit template:** `claude-rc@.service` in chezmoi, with
+6. **Recommended settings,** in `~/.claude/settings.json` (chezmoi):
+   - `"cleanupPeriodDays": 99999`. Claude Code deletes session
+     transcripts older than 30 days by default. Those transcripts are
+     what recovery and resuming old threads rely on
+     ([running-persistent-agents](../../running-persistent-agents/SKILL.md#when-something-breaks)),
+     and what backups are for.
+   - A machine-wide git ignore of `.claude/worktrees/` in
+     `~/.config/git/ignore` (chezmoi). Supervisors spawn a worktree per
+     session inside each repo, which otherwise shows up as untracked.
+     Don't ignore all of `.claude/`: repos commit `.claude/skills` and
+     `.claude/settings.json`.
+7. **Supervisor unit template:** `claude-rc@.service` in chezmoi, with
    the enable script and its `claude-rc-repos.txt` list in the host
    layer
    ([running-persistent-agents](../../running-persistent-agents/SKILL.md#install)).
-7. **Per repo:** `new-project --serve <repo>`. *Manual* when the repo
+8. **Per repo:** `new-project --serve <repo>`. *Manual* when the repo
    isn't trusted yet: it opens `claude` for the workspace-trust dialog.
    The host script won't enable an untrusted repo.
 
 ## Codex
 
-8. **Pairing:** `codex remote-control pair`, *manual*, entered in the
+9. **Pairing:** `codex remote-control pair`, *manual*, entered in the
    desktop app
    ([codex.md](../../running-persistent-agents/reference/codex.md#pair-the-server)).
-9. **Keepalive:** `codex-rc.service` in chezmoi, enabled by
+10. **Keepalive:** `codex-rc.service` in chezmoi, enabled by
    `enable-codex-rc.sh`
    ([codex.md](../../running-persistent-agents/reference/codex.md#keep-it-running)).
    Nothing per repo; one daemon serves every project.
-10. **Repo-environment hook:** script and `hooks.json`
+11. **Repo-environment hook:** script and `hooks.json`
     ([using-project-envs](../../using-project-envs/SKILL.md#codex-threads)).
     *Manual:* approve its entries in Codex's `/hooks` screen. Until
     then Codex skips the hook without any warning.
