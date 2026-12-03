@@ -101,8 +101,18 @@ One authority per runtime — never two declarations:
 | `.nvmrc` | nvm (the `.envrc` runs `nvm use` after devbox) |
 | `rust-toolchain.toml` | rustup (devbox may supply rustup itself) |
 | `devbox.json` pinning a runtime | devbox |
-| `packageManager` field | corepack |
+| `packageManager` field (pnpm/yarn) | the package manager in the repo's devbox (`devbox add pnpm@<major>`); pnpm switches itself to the exact `packageManager` version |
 | nothing | pin in your overlay's devbox.json |
+
+Outside any repo, Node comes from Devbox Global, so login shells,
+systemd units and scripts have `node`/`npx`. nvm doesn't load
+machine-wide. It runs only through the `.envrc` of a repo with a
+`.nvmrc`. Global CLIs run through `npx`. Anything a project calls by
+name, like `pnpm`, goes in that project's environment, not a global
+install or a machine-wide `corepack enable`. Before switching an
+existing pnpm repo, match the pnpm major that created its
+`node_modules` (`packageManager` in `node_modules/.modules.yaml`), or
+pnpm will rebuild it.
 
 ## Launching agents / non-interactive commands
 

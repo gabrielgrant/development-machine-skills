@@ -14,7 +14,7 @@ why — an install that isn't recorded is drift.
 | Requirement | Layer |
 |---|---|
 | Needed to administer/bootstrap the machine (docker, ssh, tmux) | host manifest (`$SERVER_CONFIG_DIR/host/apt-packages.txt` + apply.sh) |
-| Useful in nearly every shell (rg, jq, gh, just) | Devbox Global |
+| Useful in nearly every shell (rg, jq, gh, just, the default Node) | Devbox Global |
 | Needed only for one checkout | Project overlay (see using-project-envs) |
 | Project already declares it (`.nvmrc`, `rust-toolchain.toml`, `devbox.json`, `.devcontainer/`) | Use the project's mechanism |
 | Requires OS/container isolation | Dev Container |
