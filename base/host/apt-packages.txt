@@ -1,0 +1,18 @@
+# Base host packages: what the dev-machine pattern itself needs, one per
+# line. Machine-specific additions go in server-config's
+# host/apt-packages.txt; apply.sh installs the union. Skip one with
+# host/base-skip.txt.
+git
+etckeeper
+direnv
+curl
+ca-certificates
+tmux
+python3
+# Building repo-env (cargo install) and other Rust/C tools.
+build-essential
+pkg-config
+libssl-dev
+# Codex's sandbox: Ubuntu lets only /usr/bin/bwrap create user namespaces
+# (AppArmor bwrap-userns-restrict); Codex's bundled copy is refused.
+bubblewrap

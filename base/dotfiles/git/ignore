@@ -1,0 +1,4 @@
+# Machine-wide git ignores (dev-machine base layer).
+
+# Claude Code session worktrees: machine-local, created inside each repo.
+.claude/worktrees/

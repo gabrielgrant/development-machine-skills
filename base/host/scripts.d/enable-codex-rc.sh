@@ -1,0 +1,1 @@
+../../../skills/running-persistent-agents/templates/enable-codex-rc.sh

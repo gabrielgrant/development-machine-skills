@@ -1,0 +1,57 @@
+# Base-layer files for chezmoi, included by the machine's
+# dotfiles/.chezmoiexternal.toml.tmpl. Each maps a target under $HOME to a
+# file in the pinned base checkout (server-config/base). Skip one by
+# listing its target in dotfiles/.chezmoiignore.
+{{- $b := printf "file://%s/../base" .chezmoi.sourceDir }}
+
+# Shell snippets (loaded by the modify_dot_bashrc/profile loader blocks).
+[".config/shell/bashrc.d/10-local-bin.sh"]
+    type = "file"
+    url = "{{ $b }}/base/dotfiles/shell/bashrc.d/10-local-bin.sh"
+[".config/shell/bashrc.d/30-rust.sh"]
+    type = "file"
+    url = "{{ $b }}/base/dotfiles/shell/bashrc.d/30-rust.sh"
+[".config/shell/bashrc.d/40-devbox-global.sh"]
+    type = "file"
+    url = "{{ $b }}/base/dotfiles/shell/bashrc.d/40-devbox-global.sh"
+[".config/shell/bashrc.d/90-direnv.sh"]
+    type = "file"
+    url = "{{ $b }}/base/dotfiles/shell/bashrc.d/90-direnv.sh"
+[".config/shell/profile.d/10-local-bin.sh"]
+    type = "file"
+    url = "{{ $b }}/base/dotfiles/shell/profile.d/10-local-bin.sh"
+[".config/shell/profile.d/30-rust.sh"]
+    type = "file"
+    url = "{{ $b }}/base/dotfiles/shell/profile.d/30-rust.sh"
+[".config/shell/profile.d/40-devbox-global.sh"]
+    type = "file"
+    url = "{{ $b }}/base/dotfiles/shell/profile.d/40-devbox-global.sh"
+
+# Project environments (using-project-envs).
+[".config/direnv/lib/use_personal_devbox.sh"]
+    type = "file"
+    url = "{{ $b }}/base/dotfiles/direnv/lib/use_personal_devbox.sh"
+[".local/bin/new-project"]
+    type = "file"
+    url = "{{ $b }}/skills/using-project-envs/scripts/new-project.sh"
+    executable = true
+[".config/git/ignore"]
+    type = "file"
+    url = "{{ $b }}/base/dotfiles/git/ignore"
+
+# Persistent agents (running-persistent-agents).
+[".config/systemd/user/claude-rc@.service"]
+    type = "file"
+    url = "{{ $b }}/skills/running-persistent-agents/templates/claude-rc@.service"
+[".config/systemd/user/codex-rc.service"]
+    type = "file"
+    url = "{{ $b }}/skills/running-persistent-agents/templates/codex-rc.service"
+
+# Codex repo-environment hook (using-project-envs, "Codex threads").
+[".local/bin/codex-repo-env-hook"]
+    type = "file"
+    url = "{{ $b }}/skills/using-project-envs/scripts/codex-repo-env-hook"
+    executable = true
+[".codex/hooks.json"]
+    type = "file"
+    url = "{{ $b }}/skills/using-project-envs/templates/codex-hooks.json"

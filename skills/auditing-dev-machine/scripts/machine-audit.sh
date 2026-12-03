@@ -39,9 +39,11 @@ done
 section "APT DRIFT (manual packages in neither manifest nor baseline)"
 MANIFEST="$SERVER_CONFIG_DIR/host/apt-packages.txt"
 BASELINE="$SERVER_CONFIG_DIR/host/apt-baseline.txt"
+BASE_MANIFEST="$SERVER_CONFIG_DIR/base/base/host/apt-packages.txt"
 if [ -f "$MANIFEST" ]; then
     drift=$(comm -23 <(apt-mark showmanual | sort -u) \
-        <(grep -hvE '^[[:space:]]*(#|$)' "$MANIFEST" "$BASELINE" 2>/dev/null | sort -u))
+        <(grep -hvE '^[[:space:]]*(#|$)' "$MANIFEST" "$BASELINE" "$BASE_MANIFEST" 2>/dev/null |
+            sed 's/[[:space:]]*$//' | sort -u))
     if [ -n "$drift" ]; then
         printf 'unrecorded: %s\n' $drift | head -n 60
     else
@@ -64,14 +66,20 @@ section "UNMANAGED USER BINARIES"
 # ~/.local/.crates.toml) or its name appears in the code of a server-config
 # install script (comments and messages don't count — they name neighbours).
 # Anything else has no owner: installing-dev-tools ladder, or remove.
-bin_records=$(ls "$SERVER_CONFIG_DIR"/host/apply.sh "$SERVER_CONFIG_DIR"/host/scripts.d/*.sh \
-    "$SERVER_CONFIG_DIR"/dotfiles/run_* "$SERVER_CONFIG_DIR"/packages/*/* 2>/dev/null)
+bin_records=$(ls "$SERVER_CONFIG_DIR"/host/scripts.d/*.sh \
+    "$SERVER_CONFIG_DIR"/dotfiles/run_* "$SERVER_CONFIG_DIR"/packages/*/* \
+    "$SERVER_CONFIG_DIR"/base/skills/setting-up-dev-machine/scripts/apply.sh \
+    "$SERVER_CONFIG_DIR"/base/base/host/scripts.d/*.sh \
+    "$SERVER_CONFIG_DIR"/base/base/dotfiles/scripts/* 2>/dev/null)
+managed_bins=$(chezmoi managed --include=files 2>/dev/null | grep -E '^(\.local/)?bin/' || true)
 bin_drift=0
 while IFS= read -r bin; do
     [ -n "$bin" ] || continue
     name=$(basename "$bin")
     owner=""
-    if grep -qE "^\"[^\"]+\" = \[.*\"$name\"" "$HOME/.local/.crates.toml" 2>/dev/null; then
+    if grep -qxF -- "${bin#"$HOME"/}" <<<"$managed_bins"; then
+        owner="chezmoi (dotfiles or base externals)"
+    elif grep -qE "^\"[^\"]+\" = \[.*\"$name\"" "$HOME/.local/.crates.toml" 2>/dev/null; then
         owner="cargo install --root ~/.local"
     else
         for rec in $bin_records; do
