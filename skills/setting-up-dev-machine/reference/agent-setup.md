@@ -48,14 +48,18 @@ until someone does them again.
 
 ## Codex
 
-9. **Pairing:** `codex remote-control pair`, *manual*, entered in the
+9. **Sandbox prerequisite:** the `bubblewrap` apt package. Without it,
+   Codex's sandbox fails on Ubuntu
+   ([codex.md](../../running-persistent-agents/reference/codex.md)).
+   The setup template's apt manifest includes it.
+10. **Pairing:** `codex remote-control pair`, *manual*, entered in the
    desktop app
    ([codex.md](../../running-persistent-agents/reference/codex.md#pair-the-server)).
-10. **Keepalive:** `codex-rc.service` in chezmoi, enabled by
+11. **Keepalive:** `codex-rc.service` in chezmoi, enabled by
    `enable-codex-rc.sh`
    ([codex.md](../../running-persistent-agents/reference/codex.md#keep-it-running)).
    Nothing per repo; one daemon serves every project.
-11. **Repo-environment hook:** script and `hooks.json`
+12. **Repo-environment hook:** script and `hooks.json`
     ([using-project-envs](../../using-project-envs/SKILL.md#codex-threads)).
     *Manual:* approve its entries in Codex's `/hooks` screen. Until
     then Codex skips the hook without any warning.

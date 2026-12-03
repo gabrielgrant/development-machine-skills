@@ -67,6 +67,9 @@ build-essential
 pkg-config
 libssl-dev
 python3
+# Codex's sandbox: Ubuntu lets only /usr/bin/bwrap create user namespaces
+# (AppArmor bwrap-userns-restrict); Codex's bundled copy is refused.
+bubblewrap
 EOF
     CHANGED=1
 fi

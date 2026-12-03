@@ -108,9 +108,13 @@ separate event.
   Codex command. Claude pays it once, at supervisor start.
 - `direnv exec` prints `direnv: loading …` on stderr.
   `DIRENV_LOG_FORMAT=` did not silence it here.
-- Codex's sandbox doesn't work on this VPS at all: bubblewrap fails
-  with `loopback: Failed RTM_NEWADDR: Operation not permitted` even for
-  `true`. So Codex threads ask for every command to run unsandboxed,
-  and wrapped commands run unsandboxed too. Where the sandbox works,
-  test the wrapping inside it. Loading direnv or devbox may need to
-  write `~/.cache/direnv` or the repo's `.devbox`.
+- Codex's sandbox needs the system `bubblewrap` package on Ubuntu
+  ([codex.md](../../running-persistent-agents/reference/codex.md)).
+  Without it every sandboxed command fails, wrapped or not. Agents
+  tend to blame the wrapper, because its command and `direnv: loading`
+  line are what they see.
+- Loading a devbox environment writes to the repo's `.devbox/`. In
+  Codex's default `workspace-write` sandbox that's allowed, and wrapped
+  commands work. In a `read-only` sandbox (e.g. `codex exec`'s default)
+  they fail with `read-only file system`, and the agent has to escalate.
+  Plain direnv repos without devbox don't need to write.

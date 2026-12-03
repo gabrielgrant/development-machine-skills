@@ -8,6 +8,18 @@ Install Codex and sign in as the account that will run it on the server.
 With device code login enabled, run `codex login --device-auth` on the
 server and complete sign-in in your browser. [Headless sign-in](https://learn.chatgpt.com/docs/auth#login-on-headless-devices)
 
+Install the `bubblewrap` package; it's in the setup template's apt
+manifest. Codex sandboxes commands with bubblewrap, and recent Ubuntu
+only lets `/usr/bin/bwrap` create the user namespaces that requires
+(`kernel.apparmor_restrict_unprivileged_userns = 1`, with an AppArmor
+exception named `bwrap-userns-restrict`). Without the package, Codex
+falls back to its bundled copy, which is refused. Every sandboxed
+command then fails with `bwrap: loopback: Failed RTM_NEWADDR: Operation
+not permitted`, and threads escalate everything or stop. Codex warns at
+startup that it "could not find bubblewrap on PATH". After installing,
+restart the daemon (`codex app-server daemon restart`) so it picks up
+the system copy.
+
 ## Pair the server
 
 Remote Control uses OpenAI's relay for the app connection. The target
