@@ -145,6 +145,12 @@ if [ ! -f "$CHEZMOI_CFG" ]; then
     mkdir -p "$(dirname "$CHEZMOI_CFG")"
     printf 'sourceDir = "%s"\numask = 0o22\n' "$SERVER_CONFIG_DIR/dotfiles" > "$CHEZMOI_CFG"
     CHANGED=1
+elif ! grep -qE '^[[:space:]]*umask[[:space:]]*=' "$CHEZMOI_CFG"; then
+    # Without it, chezmoi run from a umask-002 shell wants g+w on every file
+    # this script (umask 022) wrote, and chezmoi diff never comes clean.
+    log "Adding umask = 0o22 to $CHEZMOI_CFG"
+    sed -i '1a umask = 0o22' "$CHEZMOI_CFG"
+    CHANGED=1
 fi
 
 # --- 6. dotfiles: base stubs, then chezmoi apply ---
