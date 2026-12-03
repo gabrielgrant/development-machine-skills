@@ -46,8 +46,9 @@ unmanaged machine.
 
 ## Entering a repo for the first time
 
-`new-project` (scripts/new-project.sh, installed to `~/.local/bin` and
-`chezmoi add`ed) is the whole path in one command, and needs no agent:
+`new-project` (scripts/new-project.sh, installed to `~/.local/bin` by
+the [base layer](../../base/README.md)) is the whole path in one
+command, and needs no agent:
 
 ```bash
 new-project my-thing            # ~/repos/my-thing, created if absent
@@ -159,12 +160,11 @@ on every command to ask you to run `direnv allow`, because that is
 exactly when its tools go missing. If the hook can't check the
 environment, it says so. Where there is no environment it stays silent.
 
-```bash
-SKILL=~/.agents/skills/using-project-envs
-install -m 755 "$SKILL"/scripts/codex-repo-env-hook ~/.local/bin/
-cp "$SKILL"/templates/codex-hooks.json ~/.codex/hooks.json   # merge if one exists
-chezmoi add ~/.local/bin/codex-repo-env-hook ~/.codex/hooks.json
-```
+The [base layer](../../base/README.md) installs the script as
+`~/.local/bin/codex-repo-env-hook` and `templates/codex-hooks.json` as
+`~/.codex/hooks.json`, through chezmoi. A machine that keeps its own
+Codex hooks lists `.codex/hooks.json` in `dotfiles/.chezmoiignore` and
+merges the three entries into its own file.
 
 Then approve it once per machine: open `codex` in a terminal, run
 `/hooks`, and trust its three entries. Codex's interactive screens

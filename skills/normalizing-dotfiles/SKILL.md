@@ -9,6 +9,9 @@ Goal state: `.bashrc`/`.profile` contain only distro content plus the
 managed loader block; each tool integration is one numbered snippet in
 `~/.config/shell/{bashrc.d,profile.d}/`; chezmoi's repo holds desired
 config, not an event log. (Conventions: managing-dev-machine skill.)
+Snippets from the base layer (`10-local-bin`, `30-rust`,
+`40-devbox-global`, `90-direnv`) are fixed in this repo's `base/`, not
+by editing the machine's copy; chezmoi overwrites local edits.
 
 ## Algorithm
 

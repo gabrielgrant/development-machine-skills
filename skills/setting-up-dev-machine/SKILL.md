@@ -37,30 +37,37 @@ Take a provider snapshot if available. Record `cat /etc/os-release`,
 Run `bash scripts/apply.sh` from this skill's directory on the target.
 It starts with Git and etckeeper so the later package and service
 changes are recorded under `/etc`. It initializes the config repo and
-apt manifests, installs the apt packages, installs chezmoi in
-`~/.local/bin` and Devbox in `/usr/local/bin`, and creates the shell
-loaders and direnv helper. For subsequent host changes, edit the
-manifest or host scripts and run the installed
-`$SERVER_CONFIG_DIR/host/apply.sh`.
+adds this repo as its [base layer](../../base/README.md): a submodule at
+`$SERVER_CONFIG_DIR/base`, pinned to the commit you're running from,
+which must be pushed. It then installs the base and personal apt
+packages, runs the base and personal host scripts, installs chezmoi in
+`~/.local/bin` and Devbox in `/usr/local/bin`, and applies the dotfiles.
+
+From then on, `$SERVER_CONFIG_DIR/host/apply.sh` is a wrapper around the
+pinned base copy. For machine-specific changes, edit
+`host/apt-packages.txt`, `host/scripts.d/` or `dotfiles/` and rerun it.
+To pick up base fixes, review the diff, move the submodule pin, commit,
+and rerun it.
 
 Open a fresh Bash login shell after the first apply. Before committing,
 check `git -C "$SERVER_CONFIG_DIR" var GIT_AUTHOR_IDENT`. Set
 `user.name` and `user.email` in that repository if they are missing.
 
-### 3. Track the shell configuration with chezmoi
+### 3. Check the shell configuration
 
-From this skill's directory on the target, run:
+The base layer supplies the shell configuration through chezmoi: the
+`.bashrc`/`.profile` loader blocks (modify scripts that preserve the
+surrounding startup files), the numbered snippets in
+`~/.config/shell/{bashrc,profile}.d/`, the direnv helper, and the
+global git ignore. `apply.sh` adds one-line stubs and an
+`.chezmoiexternal.toml.tmpl` to `$SERVER_CONFIG_DIR/dotfiles/` that
+pull them from the pinned base. Confirm `chezmoi diff` is empty and a
+fresh login shell has `~/.local/bin` and Devbox Global on PATH.
 
-```bash
-cp templates/modify_dot_bashrc templates/modify_dot_profile "$SERVER_CONFIG_DIR/dotfiles/"
-chezmoi add ~/.config/shell ~/.config/direnv/lib
-chezmoi apply ~/.bashrc ~/.profile ~/.config/shell ~/.config/direnv/lib
-chezmoi diff
-```
-
-The generated chezmoi config uses umask `022` so the loader files have
-consistent permissions across shells. The modify scripts track the
-loader blocks and preserve the surrounding startup files. Triage later
+The chezmoi config uses umask `022` so files get consistent
+permissions however chezmoi is run. Add machine-specific snippets and
+dotfiles with `chezmoi add` as usual; skip a base one by listing its
+target in `dotfiles/.chezmoiignore`. Triage later
 installer edits with [normalizing-dotfiles](../normalizing-dotfiles/SKILL.md).
 
 On a rebuild, use the recorded chezmoi sources and restore any

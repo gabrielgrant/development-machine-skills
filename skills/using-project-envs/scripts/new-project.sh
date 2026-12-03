@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stand up a repo as a working project: environment, first commit, and
 # optionally a persistent agent. Deterministic — no agent needed to run it.
-# Install to ~/.local/bin/new-project and `chezmoi add` it.
+# Installed to ~/.local/bin/new-project by the base layer (base/README.md).
 #
 #   new-project <name>              ~/repos/<name>, created if absent
 #   new-project <path>              any existing directory
@@ -28,7 +28,10 @@
 set -euo pipefail
 
 SERVER_CONFIG_DIR="${SERVER_CONFIG_DIR:-$HOME/server-config}"
+# A personal host script of the same name replaces the base layer's copy.
 ENABLE_SCRIPT="$SERVER_CONFIG_DIR/host/scripts.d/enable-claude-rc.sh"
+[ -f "$ENABLE_SCRIPT" ] ||
+    ENABLE_SCRIPT="$SERVER_CONFIG_DIR/base/base/host/scripts.d/enable-claude-rc.sh"
 REPOS_FILE="$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"
 CLAUDE_JSON="$HOME/.claude.json"
 

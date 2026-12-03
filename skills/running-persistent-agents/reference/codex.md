@@ -56,16 +56,11 @@ remote-control start` every minute, which takes about 70 ms and does
 nothing while the daemon is up. The daemon lives in the unit's cgroup,
 so `systemctl --user stop codex-rc` shuts it down gracefully. Don't
 use `--no-daemon` instead: it drops the updater and the control socket
-that SSH clients use. Install it like the claude-rc unit, as dotfile
-state, with enabling in the host layer:
-
-```bash
-SKILL=~/.agents/skills/running-persistent-agents
-cp "$SKILL"/templates/codex-rc.service ~/.config/systemd/user/
-chezmoi add ~/.config/systemd/user/codex-rc.service
-cp "$SKILL"/templates/enable-codex-rc.sh "$SERVER_CONFIG_DIR/host/scripts.d/"
-bash "$SERVER_CONFIG_DIR/host/scripts.d/enable-codex-rc.sh"
-```
+that SSH clients use. The [base layer](../../../base/README.md)
+installs the unit through chezmoi and enables it with
+`enable-codex-rc.sh` from `host/apply.sh`. A machine without Codex skips
+both: list `enable-codex-rc.sh` in `host/base-skip.txt` and
+`.config/systemd/user/codex-rc.service` in `dotfiles/.chezmoiignore`.
 
 There is no per-repo step and no trust gate to script around. Codex
 keeps project trust under `[projects."<path>"]` in

@@ -20,27 +20,29 @@ Once per machine. Prerequisite: `repo-env` installed *and recorded*
 `$SERVER_CONFIG_DIR/dotfiles/`, applied by `chezmoi apply`). ExecStart
 execs it through `bash -lc`, which finds it in `~/.local/bin`; a rebuild
 that restores the unit without that script crashloops on a missing
-binary. Then the unit itself — both files are dotfile-layer state, so
-record them:
+binary.
+
+The [base layer](../../base/README.md) supplies the rest: the
+`claude-rc@.service` unit (through chezmoi) and `enable-claude-rc.sh`
+(run by `host/apply.sh`). Both come from this skill's `templates/` at
+the pinned base commit. A machine supplies only the data, the list of
+repos to serve:
 
 ```bash
-mkdir -p ~/.config/systemd/user
-SKILL=~/.agents/skills/running-persistent-agents      # this skill's own dir
-cp "$SKILL"/templates/claude-rc@.service ~/.config/systemd/user/
-chezmoi add ~/.config/systemd/user/claude-rc@.service
-cp "$SKILL"/templates/enable-claude-rc.sh "$SERVER_CONFIG_DIR/host/scripts.d/"
-touch "$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"     # the repo list: data
+touch "$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"     # one repo per line
 ```
 
-Commit in the server-config repo (`~/server-config`) like any
-deliberate machine change. `chezmoi add` records the unit template
-only. The linger flag and *which repos are enabled* aren't dotfile
+On a machine without the base layer, copy `templates/claude-rc@.service`
+to `~/.config/systemd/user/` and `chezmoi add` it, and copy
+`templates/enable-claude-rc.sh` to `$SERVER_CONFIG_DIR/host/scripts.d/`.
+
+The linger flag and *which repos are enabled* aren't dotfile
 state and would otherwise be pure drift — a rebuilt machine gets the
 unit template back and no supervisors. Both live in the host layer
 instead: `enable-claude-rc.sh` sets linger and enables the repos listed
 in `host/claude-rc-repos.txt` (one per line, the record), and
-`host/apply.sh` runs it. The script carries no machine state, so to
-update it, copy the template over it again. It enables
+`host/apply.sh` runs it. The script carries no machine state, so it
+updates with the base pin. It enables
 only repos whose workspace trust is already recorded and prints the
 command for the rest, so a rebuild never leaves a crashlooping unit
 behind (see the trust note below).

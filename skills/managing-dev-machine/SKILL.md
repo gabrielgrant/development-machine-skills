@@ -16,6 +16,7 @@ owner; anything unowned is drift.
 | Everyday CLI tools (rg, jq, fzf, gh...) | Devbox Global | `$SERVER_CONFIG_DIR/devbox-global/` |
 | Per-repo dev environments | Devbox/devcontainer overlays | `$SERVER_CONFIG_DIR/environments/<host>/<owner>/<repo>/` |
 | Runtime versions in a project | the project's own declaration (`.nvmrc` → nvm, `rust-toolchain.toml` → rustup, `devbox.json` pin) | project repo |
+| What the pattern itself needs on every machine (base packages, enable scripts, shell snippets, units, hooks, apply/audit tools) | the base layer, pinned | `$SERVER_CONFIG_DIR/base` (submodule of this repo; see `base/README.md`) |
 | Custom nix packaging for tools | local flakes | `$SERVER_CONFIG_DIR/packages/<tool>/` |
 | Migration/baseline inventories | plain files in git | `$SERVER_CONFIG_DIR/inventories/` |
 | Repos, agent session state, caches, secrets | backups — never the config repo | backup target |
@@ -23,11 +24,16 @@ owner; anything unowned is drift.
 ## Conventions
 
 - `SERVER_CONFIG_DIR` defaults to `~/server-config`: a single private git repo
-  holding all of the above except `/etc` history and backups.
+  holding all of the above except `/etc` history and backups. Its `base/`
+  submodule pins this repo; the rest of server-config is this machine's
+  choices layered on top. Fix something every machine needs in the base
+  (this repo), not in one machine's server-config.
 - Shell startup: `~/.bashrc` and `~/.profile` keep their distro content and
   gain one chezmoi-managed marker block that sources
   `~/.config/shell/bashrc.d/*.sh` / `~/.config/shell/profile.d/*.sh`.
   Each tool integration is one numbered snippet file (e.g. `20-nvm.sh`).
+  The base layer owns `10-local-bin`, `30-rust`, `40-devbox-global` and
+  `90-direnv`; machine-specific snippets use other names.
   Installers never permanently own lines in the core files.
 - Project activation is automatic via direnv (`.envrc` excluded through
   `.git/info/exclude`); agents and non-interactive launches go through
