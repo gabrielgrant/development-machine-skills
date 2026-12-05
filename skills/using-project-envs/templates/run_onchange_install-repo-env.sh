@@ -8,9 +8,10 @@
 # which machine-audit.sh reads as the install record.
 #
 # Upgrade: bump REV, commit, `chezmoi apply` (run_onchange reruns on edit).
-# Needs cargo: rustup is installed on first need via installing-dev-tools
-# (rustup-init --no-modify-path). Until it exists this script fails, so
-# chezmoi retries on the next apply instead of recording a silent no-op.
+# Needs cargo: the base layer puts rustup in Devbox Global and apply.sh
+# selects a default toolchain before running chezmoi. Until cargo exists
+# this script fails, so chezmoi retries on the next apply instead of
+# recording a silent no-op.
 set -eu
 
 REPO_URL=https://github.com/gabrielgrant/development-machine-skills
@@ -23,9 +24,8 @@ if grep -F '"repo-env ' "$ROOT/.crates.toml" 2>/dev/null | grep -qF "?rev=$REV#"
     exit 0
 fi
 
-[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 if ! command -v cargo >/dev/null 2>&1; then
-    echo "install-repo-env: cargo not found — install rustup first (installing-dev-tools), then rerun chezmoi apply" >&2
+    echo "install-repo-env: cargo not found — set up Devbox Global (rustup comes from the base layer), then rerun host/apply.sh" >&2
     exit 1
 fi
 

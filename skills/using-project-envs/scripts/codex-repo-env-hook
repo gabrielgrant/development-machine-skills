@@ -37,8 +37,9 @@ WRAPPED = (
     "hook rewrites each one to `repo-env exec bash -c '<command>'`, so the "
     "tools and variables declared in its devbox.json/.envrc are available. "
     "The `direnv: loading` line on stderr comes from that wrapper. Don't add "
-    "`repo-env exec` yourself, and add missing tools to the project "
-    "environment (`devbox add`) rather than installing them ad hoc."
+    "`repo-env exec` yourself. If the project needs a tool, declare it in the "
+    "project environment (`devbox add`), even when it already works because "
+    "it's installed machine-wide; don't install tools ad hoc."
 )
 BLOCKED = (
     "{root}/.envrc is not allowed by direnv, so the repo's project "

@@ -1,0 +1,10 @@
+# Devbox Global packages the pattern itself needs; apply.sh adds any that
+# are missing (machine-specific tools go in server-config's devbox-global).
+#
+# rustup: resolves each repo's rust-toolchain.toml at run time, so one
+# global install serves every project. The base installers need cargo
+# (repo-env). apply.sh also sets RUSTUP_HOME=$HOME/.rustup, because
+# Devbox's rustup plugin otherwise keeps toolchains inside Devbox's state.
+rustup
+# Default Node for shells outside any repo, and npx for the Skills CLI.
+nodejs@24

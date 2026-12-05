@@ -22,27 +22,19 @@ origin, prefer `--in-repo`.
 
 ## Install repo-env
 
-`repo-env` is built from Rust source. First provision Rust and Cargo
-through [installing-dev-tools](../installing-dev-tools/SKILL.md). If using
-rustup, install a toolchain, select a default, and record that setup
-in server-config. Check `cargo --version` from a fresh login shell.
-The installer can also find Cargo through `~/.cargo/env`.
+`repo-env` is built from Rust source. The [base layer](../../base/README.md)
+handles all of it: rustup in Devbox Global with a default toolchain, and a
+chezmoi stub that runs the
+[installer](templates/run_onchange_install-repo-env.sh) when `host/apply.sh`
+runs. The installer pins the source revision and uses Cargo's
+`--root ~/.local` to install into `~/.local/bin`. Cargo records the
+install in `~/.local/.crates.toml`, which the audit reads. Check
+`command -v repo-env` in a fresh login shell before enabling services that
+use it.
 
-From this skill's directory, run:
-
-```bash
-cp templates/run_onchange_install-repo-env.sh "$SERVER_CONFIG_DIR/dotfiles/"
-chezmoi apply
-```
-
-The [chezmoi installer](templates/run_onchange_install-repo-env.sh) pins
-the source revision and uses Cargo's `--root ~/.local` to install in
-`~/.local/bin`. Cargo records the install in `~/.local/.crates.toml`,
-which the audit reads. Check `command -v repo-env` in a fresh login
-shell before enabling services that use it, then commit the installer
-to server-config. To upgrade, bump the pinned revision and rerun
-`chezmoi apply`. The same pinned Cargo invocation works directly on an
-unmanaged machine.
+To upgrade, bump the pinned revision in the installer (in this repo),
+move the machine's base pin, and rerun `host/apply.sh`. The same pinned
+Cargo invocation works directly on an unmanaged machine.
 
 ## Entering a repo for the first time
 
@@ -92,6 +84,31 @@ change. If the repo should also host a persistent remote agent:
 (running-persistent-agents). Without repo-env, the manual overlay equivalent is an `.envrc`
 containing `use_personal_devbox <host>/<owner>/<repo>` (helper installed
 by setting-up-dev-machine).
+
+## Check that a repo declares what it uses
+
+The machine has global tools (Devbox Global's Node, rustup, rg, jq…), so
+a repo can work here while declaring nothing, then break on CI, another
+machine, or for a collaborator. Before calling a repo's environment done,
+run its build or test command with *only* what the repo declares: its
+`.envrc` (devbox, nvm via `.nvmrc`, a flake), on top of the system,
+Nix and Devbox's own binary.
+
+```bash
+env -i HOME="$HOME" USER="$USER" TERM=dumb \
+    PATH=/usr/local/bin:/usr/bin:/bin:/nix/var/nix/profiles/default/bin \
+    direnv exec . <build or test command>
+```
+
+A missing command there is a missing declaration. Add it to the repo's
+environment (`devbox add`, an `.nvmrc`, a `rust-toolchain.toml`), not to
+Devbox Global. `devbox run --pure` is stricter but ignores the `.envrc`,
+so it wrongly fails repos whose runtime comes from `.nvmrc` or a flake.
+
+**For agents:** if a project needs a tool, it belongs in the project's
+environment, even when the command already works because the tool is
+installed globally. Finding it on PATH doesn't mean the project declares
+it.
 
 ## Runtime version authority
 

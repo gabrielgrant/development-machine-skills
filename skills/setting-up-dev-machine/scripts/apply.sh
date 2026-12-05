@@ -140,6 +140,53 @@ if ! have devbox && [ ! -x "$BIN_DIR/devbox" ]; then
     CHANGED=1
 fi
 
+# --- 5b. Devbox Global packages the base needs (rustup, Node) ---
+# Only once Nix exists: installing Nix is its own explicit setup step.
+DEVBOX_GLOBAL="$HOME/.local/share/devbox/global/default/devbox.json"
+if have nix && have devbox; then
+    global_list="$(devbox global list 2>/dev/null || true)"
+    while IFS= read -r pkg; do
+        grep -qE "^\* ${pkg%@*}(@| |$)" <<<"$global_list" && continue
+        log "Adding $pkg to Devbox Global (base)"
+        devbox global add "$pkg"
+        CHANGED=1
+    done < <(list "$BASE_DIR/base/devbox-global/packages.txt")
+    # Devbox's rustup plugin points RUSTUP_HOME inside Devbox's own state;
+    # keep toolchains in the standard, shared ~/.rustup instead.
+    if [ -f "$DEVBOX_GLOBAL" ] && python3 - "$DEVBOX_GLOBAL" <<'EOF'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+if d.get("env", {}).get("RUSTUP_HOME") == "$HOME/.rustup":
+    sys.exit(1)
+d.setdefault("env", {})["RUSTUP_HOME"] = "$HOME/.rustup"
+with open(p, "w") as f:
+    json.dump(d, f, indent=2)
+    f.write("\n")
+EOF
+    then
+        log "Set RUSTUP_HOME=\$HOME/.rustup in Devbox Global"
+        CHANGED=1
+    fi
+    # Keep the tracked copy in step (installing-dev-tools, "After any install").
+    if [ -d "$SERVER_CONFIG_DIR/devbox-global" ] &&
+       ! cmp -s "$DEVBOX_GLOBAL" "$SERVER_CONFIG_DIR/devbox-global/devbox.json"; then
+        cp "${DEVBOX_GLOBAL%.json}".{json,lock} "$SERVER_CONFIG_DIR/devbox-global/"
+        log "Synced Devbox Global's config into $SERVER_CONFIG_DIR/devbox-global"
+        CHANGED=1
+    fi
+    # A fresh rustup has no toolchain, and the repo-env installer needs cargo.
+    eval "$(devbox global shellenv 2>/dev/null)" || true
+    hash -r
+    if have rustup && ! rustup default 2>/dev/null | grep -q .; then
+        log "Selecting rustup's stable toolchain as the default"
+        rustup default stable
+        CHANGED=1
+    fi
+else
+    log "Nix/Devbox not present yet: skipping base Devbox Global packages"
+fi
+
 CHEZMOI_CFG="$HOME/.config/chezmoi/chezmoi.toml"
 if [ ! -f "$CHEZMOI_CFG" ]; then
     mkdir -p "$(dirname "$CHEZMOI_CFG")"
@@ -156,13 +203,19 @@ fi
 # --- 6. dotfiles: base stubs, then chezmoi apply ---
 # chezmoi scripts and modify_ files must live in the source dir, so each base
 # one gets a one-line stub that includes the pinned base copy; plain files
-# come in as externals (base/chezmoi/externals.toml). Stubs are written only
-# when absent, so a machine can replace one with its own file.
+# come in as externals (base/chezmoi/externals.toml). A stub that is still a
+# base stub (it includes from ../base/) is kept in step with base; one a
+# machine replaced with its own content is left alone.
 for stub in "$BASE_DIR"/base/chezmoi/stubs/* "$BASE_DIR"/base/chezmoi/stubs/.[!.]*; do
     [ -e "$stub" ] || continue
     target="$SERVER_CONFIG_DIR/dotfiles/$(basename "$stub")"
     if [ ! -e "$target" ] && [ ! -e "${target%.tmpl}" ]; then
         log "Adding base stub dotfiles/$(basename "$stub")"
+        cp "$stub" "$target"
+        CHANGED=1
+    elif [ -e "$target" ] && grep -qE '^\{\{ include(Template)? "\.\./base/' "$target" &&
+         ! cmp -s "$stub" "$target"; then
+        log "Updating base stub dotfiles/$(basename "$stub")"
         cp "$stub" "$target"
         CHANGED=1
     fi

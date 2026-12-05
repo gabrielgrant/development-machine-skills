@@ -21,10 +21,33 @@ why — an install that isn't recorded is drift.
 | One-time experiment | Temporary — don't persist; promote if it recurs |
 
 One authority per runtime, no duplicates: if a project has `.nvmrc`, nvm
-owns Node there — don't also pin Node in devbox. rustup and devbox are
-complementary: devbox can supply rustup; rustup honors
-`rust-toolchain.toml`. Share `~/.rustup`/`~/.cargo` caches across projects
-rather than per-project toolchains.
+owns Node there — don't also pin Node in devbox.
+
+**Machine-wide, a runtime gets either a resolver or a default; per project,
+whatever the project declares.** The deciding question is whether the
+tool picks the project's version *when a command runs*, or needs a shell
+to activate it first:
+
+- **Rust:** rustup's `cargo`/`rustc` are proxies that read the current
+  directory's `rust-toolchain.toml` on every invocation. Per-project
+  versions therefore work in any context (systemd units, scripts, agent
+  threads), and one global rustup serves every repo. Rust also has one
+  official manager and one version file, which the official tools read.
+- **Node:** nvm is a shell function. `nvm use` must run in the shell
+  first, so non-interactive contexts get no Node, or the wrong one. Node
+  also has competing version files (`.nvmrc`, `.node-version`,
+  `engines`) and managers, none of which Node reads itself. So the global
+  layer provides only a *default* Node, and per-project versions come
+  from the repo's environment (`.nvmrc` → nvm in its `.envrc`, or a
+  devbox pin).
+
+Both rustup and the default Node are installed through Devbox Global, as
+part of the base layer (`base/devbox-global/packages.txt`). Devbox's
+rustup plugin moves `RUSTUP_HOME` into Devbox's own state, so apply.sh
+sets it back to `~/.rustup`. Keep one shared toolchain store rather than
+per-project toolchains: don't add `rustup` to a repo's devbox without
+also setting `RUSTUP_HOME=$HOME/.rustup` there. A runtime with no
+run-time resolver gets the Node treatment.
 
 ## 2. Which install method (escalation ladder)
 
@@ -42,7 +65,7 @@ Try each level; stop at the first that works.
    (auth, platform detection, self-update). Codify, don't just run it:
    - download and skim the script; pin a version; never pipe blindly
    - disable profile modification where supported
-     (`rustup-init --no-modify-path`, nvm `PROFILE=/dev/null` or
+     (nvm `PROFILE=/dev/null` or
      `PROFILE=~/.config/shell/bashrc.d/20-<tool>.sh`)
    - if it may still edit dotfiles: snapshot `.bashrc`/`.profile` first,
      diff after, then run the normalizing-dotfiles skill on the diff
