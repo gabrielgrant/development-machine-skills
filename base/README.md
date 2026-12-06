@@ -12,7 +12,8 @@ whatever copy it was set up with.
 | Part | Applied by | Contents |
 |---|---|---|
 | `host/apt-packages.txt` | `apply.sh` (union with the machine's list) | packages the pattern needs: etckeeper, direnv, the repo-env build deps, bubblewrap for Codex's sandbox |
-| `host/scripts.d/` | `apply.sh` (before the machine's own scripts) | enabling the Claude and Codex supervisors; links to the skill templates |
+| `host/scripts.d/` | `apply.sh` (before the machine's own scripts) | enabling the Claude and Codex supervisors (links to the skill templates); enabling Nix flakes for flake-based repos |
+| `devbox-global/packages.txt` | `apply.sh` adds any missing to Devbox Global | rustup (with `RUSTUP_HOME=$HOME/.rustup`) and the default Node |
 | `chezmoi/externals.toml` | chezmoi, via the machine's `dotfiles/.chezmoiexternal.toml.tmpl` | shell snippets, direnv helper, global git ignore, `new-project`, supervisor units, the Codex hook |
 | `chezmoi/stubs/` | `apply.sh` copies each into `dotfiles/` once | one-line chezmoi stubs that `include` base scripts: the `.bashrc`/`.profile` loaders and the repo-env and Codex installers |
 | `skills/setting-up-dev-machine/scripts/apply.sh`, `skills/auditing-dev-machine/scripts/machine-audit.sh` | `host/apply.sh` and `host/machine-audit.sh` are wrappers | the converge and audit tools themselves |

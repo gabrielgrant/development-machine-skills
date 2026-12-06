@@ -119,6 +119,7 @@ One authority per runtime — never two declarations:
 | `.nvmrc` | nvm (the `.envrc` runs `nvm use` after devbox) |
 | `rust-toolchain.toml` | rustup (devbox may supply rustup itself) |
 | `devbox.json` pinning a runtime | devbox |
+| `flake.nix` with `use flake` in a committed `.envrc` | the flake. Review it, then `direnv allow`; the base layer enables flakes |
 | `packageManager` field (pnpm/yarn) | the package manager in the repo's devbox (`devbox add pnpm@<major>`); pnpm switches itself to the exact `packageManager` version |
 | nothing | pin in your overlay's devbox.json |
 
