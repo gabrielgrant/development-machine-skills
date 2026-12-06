@@ -85,7 +85,7 @@ and let the apt manifest own the packages. [Docker template](templates/install-d
 ### 5. Set up Devbox Global
 
 ```bash
-devbox global add ripgrep jq fd fzf bat gh just shellcheck
+devbox global add ripgrep jq fd fzf bat gh
 devbox global install
 profile=$(devbox global path)
 cp "$profile"/devbox.{json,lock} "$SERVER_CONFIG_DIR/devbox-global/"
