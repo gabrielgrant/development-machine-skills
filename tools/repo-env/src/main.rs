@@ -215,7 +215,7 @@ fn node_version_block(root: &std::path::Path) -> &'static str {
     if root.join(".nvmrc").exists() || root.join(".node-version").exists() {
         "\n# The repo's .nvmrc/.node-version is the Node authority here (fnm).\n\
          if has fnm; then\n\
-         \x20   fnm install --log-level=error\n\
+         \x20   fnm install --log-level=quiet\n\
          \x20   PATH_add \"$(fnm exec --log-level=error -- bash -c 'dirname \"$(command -v node)\"')\"\n\
          else\n\
          \x20   log_error \"fnm not found: this repo's Node version needs it (Devbox Global, base layer)\"\n\
