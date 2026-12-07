@@ -55,5 +55,5 @@ update never needs to re-append them.
 
 ## Numbering convention
 
-`10-` PATH basics, `20-` version managers (nvm...), `30-` toolchains
+`10-` PATH basics, `20-` version managers, `30-` toolchains
 (rust...), `40-` standalone tools, `90-` hooks that must run last (direnv).

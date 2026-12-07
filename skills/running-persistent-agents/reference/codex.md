@@ -70,7 +70,7 @@ keeps project trust under `[projects."<path>"]` in
 
 Codex threads do not get a repo's devbox/direnv environment. Each
 thread's shell comes from a snapshot of an interactive login shell in
-the thread's directory, so `.bashrc` (nvm, Devbox Global) applies, but
+the thread's directory, so `.bashrc` (Devbox Global) applies, but
 direnv only loads from the prompt hook, which a snapshot never reaches.
 The global `PreToolUse` hook in
 [using-project-envs](../../using-project-envs/SKILL.md#codex-threads)

@@ -1,34 +1,38 @@
 #!/bin/sh
 # Install the repo-env CLI (tools/repo-env in development-machine-skills)
-# into ~/.local/bin. Level-5 wrapped installer per installing-dev-tools:
-# `cargo install` is the installer, pinned to a commit. `--root ~/.local`
-# puts the binary in the machine's user-bin dir (~/.local/bin is on PATH
-# for every login shell, including the claude-rc@ unit's `bash -lc`, with
-# no dependency on ~/.cargo/env) and records it in ~/.local/.crates.toml,
-# which machine-audit.sh reads as the install record.
+# into ~/.local/bin, built from the machine's pinned base checkout
+# ($SERVER_CONFIG_DIR/base), so repo-env's version follows the base pin.
+# `--root ~/.local` puts the binary in the machine's user-bin dir (on PATH
+# for every login shell, including the claude-rc@ unit's `bash -lc`) and
+# records it in ~/.local/.crates.toml, which machine-audit.sh reads.
 #
-# Upgrade: bump REV, commit, `chezmoi apply` (run_onchange reruns on edit).
+# The base layer's chezmoi stub appends the hash of tools/repo-env's source
+# tree, so this run_onchange_ script reruns exactly when the source changes.
+# Upgrade: move the base pin and rerun host/apply.sh.
+#
 # Needs cargo: the base layer puts rustup in Devbox Global and apply.sh
 # selects a default toolchain before running chezmoi. Until cargo exists
 # this script fails, so chezmoi retries on the next apply instead of
 # recording a silent no-op.
+#
+# On a machine without the base layer, install from GitHub at a pushed
+# commit instead:
+#   cargo install --git https://github.com/gabrielgrant/development-machine-skills \
+#       --rev <commit> --root ~/.local --locked repo-env
 set -eu
 
-REPO_URL=https://github.com/gabrielgrant/development-machine-skills
-REV=37db5eec7bb6aeb559b10c2b2b3e404feb8f5d6a
+SRC="${SERVER_CONFIG_DIR:-$HOME/server-config}/base/tools/repo-env"
 ROOT="$HOME/.local"
 
-# Already installed at exactly this rev: skip. cargo reaches the same
-# conclusion on its own, but only after fetching the repo.
-if grep -F '"repo-env ' "$ROOT/.crates.toml" 2>/dev/null | grep -qF "?rev=$REV#"; then
-    exit 0
+if [ ! -f "$SRC/Cargo.toml" ]; then
+    echo "install-repo-env: $SRC missing — is the base submodule checked out?" >&2
+    exit 1
 fi
-
 if ! command -v cargo >/dev/null 2>&1; then
     echo "install-repo-env: cargo not found — set up Devbox Global (rustup comes from the base layer), then rerun host/apply.sh" >&2
     exit 1
 fi
 
-# --force also adopts a pre-existing ~/.local/bin/repo-env that cargo has no
-# record of (a hand-copied build), which cargo otherwise refuses to replace.
-cargo install --git "$REPO_URL" --rev "$REV" --root "$ROOT" --locked --force repo-env
+# --force: rebuild even when the version number is unchanged (the source
+# tree changed), and adopt a ~/.local/bin/repo-env cargo has no record of.
+cargo install --path "$SRC" --root "$ROOT" --locked --force

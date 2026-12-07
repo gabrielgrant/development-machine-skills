@@ -26,6 +26,10 @@ USAGE:
         --git-init          run `git init -b main` first if not a git repo
                             (otherwise setup offers to when run interactively)
     repo-env exec CMD...    run CMD inside the environment (direnv exec at the git root)
+    repo-env check CMD...   run CMD with only what the repo declares: its .envrc on a
+                            minimal PATH (system, Nix, devbox) plus the base layer's
+                            version resolvers (fnm, rustup). A missing command means
+                            the repo uses something it doesn't declare.
     repo-env doctor         check that all required pieces are in place
 
 ENVIRONMENT:
@@ -40,6 +44,7 @@ fn main() {
         Some("init") => cmd_init(),
         Some("setup") => cmd_setup(&args[1..]),
         Some("exec") => cmd_exec(&args[1..]),
+        Some("check") => cmd_check(&args[1..]),
         Some("doctor") => cmd_doctor(),
         Some("-h") | Some("--help") | None => {
             print!("{USAGE}");
@@ -203,13 +208,17 @@ fn cmd_init() -> Result<(), String> {
     Ok(())
 }
 
-fn nvmrc_block(root: &std::path::Path) -> &'static str {
-    if root.join(".nvmrc").exists() {
-        "\n# Upstream .nvmrc is the Node authority here.\n\
-         export NVM_DIR=\"$HOME/.nvm\"\n\
-         if [ -s \"$NVM_DIR/nvm.sh\" ]; then\n\
-         \x20   . \"$NVM_DIR/nvm.sh\"\n\
-         \x20   nvm use --silent\n\
+fn node_version_block(root: &std::path::Path) -> &'static str {
+    // fnm (Devbox Global, base layer) reads .nvmrc and .node-version, installs
+    // the version on first use, and runs without shell activation. `fnm env`
+    // is avoided: it makes a new multishell symlink dir on every direnv reload.
+    if root.join(".nvmrc").exists() || root.join(".node-version").exists() {
+        "\n# The repo's .nvmrc/.node-version is the Node authority here (fnm).\n\
+         if has fnm; then\n\
+         \x20   fnm install --log-level=error\n\
+         \x20   PATH_add \"$(fnm exec --log-level=error -- bash -c 'dirname \"$(command -v node)\"')\"\n\
+         else\n\
+         \x20   log_error \"fnm not found: this repo's Node version needs it (Devbox Global, base layer)\"\n\
          fi\n"
     } else {
         ""
@@ -280,14 +289,14 @@ fn cmd_setup(args: &[String]) -> Result<(), String> {
             &envrc,
             format!(
                 "eval \"$(devbox generate direnv --print-envrc)\"\n{}",
-                nvmrc_block(&root)
+                node_version_block(&root)
             ),
         )?;
         println!("in-repo mode: commit devbox.json, devbox.lock and .envrc to the repo.");
     } else {
         cmd_init()?;
         let key = overlay_key()?;
-        write_envrc(&envrc, format!("use_personal_devbox {key}\n{}", nvmrc_block(&root)))?;
+        write_envrc(&envrc, format!("use_personal_devbox {key}\n{}", node_version_block(&root)))?;
 
         // Exclude .envrc locally (never touch upstream's .gitignore).
         let exclude = root.join(".git/info/exclude");
@@ -311,6 +320,50 @@ fn cmd_setup(args: &[String]) -> Result<(), String> {
     run_status("direnv", &["allow", root.to_str().unwrap_or(".")])?;
     println!("direnv allowed. cd into the repo (or `repo-env exec`) to activate.");
     Ok(())
+}
+
+/// Version resolvers the base layer provides machine-wide. A repo declares the
+/// *version* (.nvmrc, rust-toolchain.toml); these pick it at run time, so a
+/// repo isn't expected to declare them.
+const RESOLVERS: &[&str] = &[
+    "fnm", "rustup", "cargo", "rustc", "rustdoc", "rustfmt", "cargo-fmt", "cargo-clippy",
+    "clippy-driver",
+];
+const MINIMAL_PATH: &str = "/usr/local/bin:/usr/bin:/bin:/nix/var/nix/profiles/default/bin";
+
+fn find_on_path(name: &str) -> Option<PathBuf> {
+    env::split_paths(&env::var_os("PATH")?)
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+}
+
+fn cmd_check(cmd: &[String]) -> Result<(), String> {
+    if cmd.is_empty() {
+        return Err("check requires a command, e.g.: repo-env check npm test".into());
+    }
+    let root = git_root()?;
+    let shim = env::temp_dir().join(format!("repo-env-check-{}", std::process::id()));
+    fs::create_dir_all(&shim).map_err(|e| format!("mkdir {}: {e}", shim.display()))?;
+    for name in RESOLVERS {
+        if let Some(target) = find_on_path(name) {
+            std::os::unix::fs::symlink(&target, shim.join(name))
+                .map_err(|e| format!("link {name}: {e}"))?;
+        }
+    }
+    let mut c = Command::new("direnv");
+    c.env_clear()
+        .env("PATH", format!("{}:{MINIMAL_PATH}", shim.display()))
+        .arg("exec")
+        .arg(&root)
+        .args(cmd);
+    for var in ["HOME", "USER", "TERM", "LANG", "SERVER_CONFIG_DIR"] {
+        if let Some(v) = env::var_os(var) {
+            c.env(var, v);
+        }
+    }
+    let status = c.status().map_err(|e| format!("failed to run direnv: {e}"));
+    let _ = fs::remove_dir_all(&shim);
+    exit(status?.code().unwrap_or(1));
 }
 
 fn cmd_exec(cmd: &[String]) -> Result<(), String> {
@@ -402,7 +455,7 @@ fn cmd_doctor() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_remote;
+    use super::{node_version_block, normalize_remote};
 
     #[test]
     fn normalizes_remote_forms() {
@@ -415,6 +468,18 @@ mod tests {
         ] {
             assert_eq!(normalize_remote(input).unwrap(), want, "input: {input}");
         }
+    }
+
+    #[test]
+    fn node_version_block_uses_fnm_for_either_file() {
+        let dir = std::env::temp_dir().join(format!("repo-env-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(node_version_block(&dir), "");
+        std::fs::write(dir.join(".node-version"), "22\n").unwrap();
+        let block = node_version_block(&dir);
+        assert!(block.contains("fnm install") && block.contains("PATH_add"));
+        assert!(!block.contains("NVM_DIR") && !block.contains("nvm use"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

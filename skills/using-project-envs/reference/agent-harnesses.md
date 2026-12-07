@@ -44,7 +44,7 @@ right for all of them, so inheritance cannot help.
 
 Each thread's shell is built from a snapshot of an interactive login
 shell started in the thread's directory. `.bashrc` runs, which brings
-in nvm and Devbox Global. direnv's hook runs only when a prompt is
+in Devbox Global. direnv's hook runs only when a prompt is
 shown, which never happens in a snapshot, so the repo environment never
 loads. Before the hook, agents sometimes added `repo-env exec` by hand
 (about two thirds of Cargo calls in one repo's sessions). When they

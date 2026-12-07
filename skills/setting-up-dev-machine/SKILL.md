@@ -125,7 +125,7 @@ installing an agent or any language toolchain on the target.
 - Install a Rust toolchain with Cargo before enabling the pinned
   `repo-env` installer. Follow the
   [project environment setup](../using-project-envs/SKILL.md#install-repo-env).
-- Record runtime installers such as nvm or rustup and their shell
+- Record any other runtime installers and their shell
   integration in server-config. Put any shell integration in a
   chezmoi-managed snippet.
 

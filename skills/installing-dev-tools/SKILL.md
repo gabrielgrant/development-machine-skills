@@ -20,8 +20,9 @@ why — an install that isn't recorded is drift.
 | Requires OS/container isolation | Dev Container |
 | One-time experiment | Temporary — don't persist; promote if it recurs |
 
-One authority per runtime, no duplicates: if a project has `.nvmrc`, nvm
-owns Node there — don't also pin Node in devbox.
+One authority per runtime, no duplicates: if a project has `.nvmrc` or
+`.node-version`, that file owns Node there (through fnm) — don't also pin
+Node in devbox.
 
 **Machine-wide, a runtime gets either a resolver or a default; per project,
 whatever the project declares.** The deciding question is whether the
@@ -33,15 +34,18 @@ to activate it first:
   versions therefore work in any context (systemd units, scripts, agent
   threads), and one global rustup serves every repo. Rust also has one
   official manager and one version file, which the official tools read.
-- **Node:** nvm is a shell function. `nvm use` must run in the shell
-  first, so non-interactive contexts get no Node, or the wrong one. Node
-  also has competing version files (`.nvmrc`, `.node-version`,
-  `engines`) and managers, none of which Node reads itself. So the global
-  layer provides only a *default* Node, and per-project versions come
-  from the repo's environment (`.nvmrc` → nvm in its `.envrc`, or a
-  devbox pin).
+- **Node:** there are no `node` proxies that read the version file on
+  every run, and Node has competing version files (`.nvmrc`,
+  `.node-version`, `engines`) that Node itself never reads. So the global
+  layer provides a *default* Node, and a repo's version is applied by its
+  environment: `repo-env setup` writes an `.envrc` that runs fnm for an
+  `.nvmrc`/`.node-version` (installing the version on first use), or the
+  repo pins `nodejs@<version>` in devbox. fnm replaced nvm here because
+  nvm is a shell function that has to be sourced, so it does nothing in
+  scripts and units, and nothing recorded how it was installed. fnm is a
+  plain binary that Devbox Global installs.
 
-Both rustup and the default Node are installed through Devbox Global, as
+rustup, fnm and the default Node are installed through Devbox Global, as
 part of the base layer (`base/devbox-global/packages.txt`). Devbox's
 rustup plugin moves `RUSTUP_HOME` into Devbox's own state, so apply.sh
 sets it back to `~/.rustup`. Keep one shared toolchain store rather than
@@ -65,7 +69,7 @@ Try each level; stop at the first that works.
    (auth, platform detection, self-update). Codify, don't just run it:
    - download and skim the script; pin a version; never pipe blindly
    - disable profile modification where supported
-     (nvm `PROFILE=/dev/null` or
+     (e.g. `PROFILE=/dev/null` or
      `PROFILE=~/.config/shell/bashrc.d/20-<tool>.sh`)
    - if it may still edit dotfiles: snapshot `.bashrc`/`.profile` first,
      diff after, then run the normalizing-dotfiles skill on the diff

@@ -15,7 +15,7 @@ owner; anything unowned is drift.
 | Shell/git/ssh config (dotfiles) | chezmoi | `$SERVER_CONFIG_DIR/dotfiles/` |
 | Everyday CLI tools (rg, jq, fzf, gh...) | Devbox Global | `$SERVER_CONFIG_DIR/devbox-global/` |
 | Per-repo dev environments | Devbox/devcontainer overlays | `$SERVER_CONFIG_DIR/environments/<host>/<owner>/<repo>/` |
-| Runtime versions in a project | the project's own declaration (`.nvmrc` → nvm, `rust-toolchain.toml` → rustup, `devbox.json` pin) | project repo |
+| Runtime versions in a project | the project's own declaration (`.nvmrc` → fnm, `rust-toolchain.toml` → rustup, `devbox.json` pin) | project repo |
 | What the pattern itself needs on every machine (base packages, enable scripts, shell snippets, units, hooks, apply/audit tools) | the base layer, pinned | `$SERVER_CONFIG_DIR/base` (submodule of this repo; see `base/README.md`) |
 | Custom nix packaging for tools | local flakes | `$SERVER_CONFIG_DIR/packages/<tool>/` |
 | Migration/baseline inventories | plain files in git | `$SERVER_CONFIG_DIR/inventories/` |
@@ -31,7 +31,7 @@ owner; anything unowned is drift.
 - Shell startup: `~/.bashrc` and `~/.profile` keep their distro content and
   gain one chezmoi-managed marker block that sources
   `~/.config/shell/bashrc.d/*.sh` / `~/.config/shell/profile.d/*.sh`.
-  Each tool integration is one numbered snippet file (e.g. `20-nvm.sh`).
+  Each tool integration is one numbered snippet file (e.g. `20-<tool>.sh`).
   The base layer owns `10-local-bin`, `30-rust`, `40-devbox-global` and
   `90-direnv`; machine-specific snippets use other names.
   Installers never permanently own lines in the core files.

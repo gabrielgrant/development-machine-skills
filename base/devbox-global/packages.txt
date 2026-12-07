@@ -8,3 +8,5 @@
 rustup
 # Default Node for shells outside any repo, and npx for the Skills CLI.
 nodejs@24
+# Applies a repo's .nvmrc/.node-version (repo-env writes the .envrc).
+fnm

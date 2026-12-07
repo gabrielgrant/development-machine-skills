@@ -26,15 +26,17 @@ origin, prefer `--in-repo`.
 handles all of it: rustup in Devbox Global with a default toolchain, and a
 chezmoi stub that runs the
 [installer](templates/run_onchange_install-repo-env.sh) when `host/apply.sh`
-runs. The installer pins the source revision and uses Cargo's
+runs. The installer builds the copy in the pinned base checkout, so
+repo-env's version follows the base pin, and uses Cargo's
 `--root ~/.local` to install into `~/.local/bin`. Cargo records the
 install in `~/.local/.crates.toml`, which the audit reads. Check
 `command -v repo-env` in a fresh login shell before enabling services that
 use it.
 
-To upgrade, bump the pinned revision in the installer (in this repo),
-move the machine's base pin, and rerun `host/apply.sh`. The same pinned
-Cargo invocation works directly on an unmanaged machine.
+To upgrade, move the machine's base pin and rerun `host/apply.sh`; the
+installer reruns when repo-env's source changed. On an unmanaged machine,
+`cargo install --git <this repo> --rev <commit> --root ~/.local --locked
+repo-env` does the same from a pushed commit.
 
 ## Entering a repo for the first time
 
@@ -90,15 +92,18 @@ by setting-up-dev-machine).
 The machine has global tools (Devbox Global's Node, rustup, rg, jq…), so
 a repo can work here while declaring nothing, then break on CI, another
 machine, or for a collaborator. Before calling a repo's environment done,
-run its build or test command with *only* what the repo declares: its
-`.envrc` (devbox, nvm via `.nvmrc`, a flake), on top of the system,
-Nix and Devbox's own binary.
+run its build or test command with *only* what the repo declares:
 
 ```bash
-env -i HOME="$HOME" USER="$USER" TERM=dumb \
-    PATH=/usr/local/bin:/usr/bin:/bin:/nix/var/nix/profiles/default/bin \
-    direnv exec . <build or test command>
+repo-env check <build or test command>
 ```
+
+It runs the command through the repo's `.envrc` (devbox, fnm for
+`.nvmrc`, a flake) on a minimal PATH: system, Nix and Devbox's own
+binary, plus the base layer's version resolvers (fnm, rustup and its
+proxies). The repo declares a version (`.nvmrc`, `rust-toolchain.toml`),
+and the resolver applies it, so the repo isn't expected to declare the
+resolver itself.
 
 A missing command there is a missing declaration. Add it to the repo's
 environment (`devbox add`, an `.nvmrc`, a `rust-toolchain.toml`), not to
@@ -116,7 +121,7 @@ One authority per runtime — never two declarations:
 
 | Project has | Authority |
 |---|---|
-| `.nvmrc` | nvm (the `.envrc` runs `nvm use` after devbox) |
+| `.nvmrc` or `.node-version` | fnm (the `.envrc` runs `fnm install` and puts that version first on PATH) |
 | `rust-toolchain.toml` | rustup (devbox may supply rustup itself) |
 | `devbox.json` pinning a runtime | devbox |
 | `flake.nix` with `use flake` in a committed `.envrc` | the flake. Review it, then `direnv allow`; the base layer enables flakes |
@@ -124,9 +129,8 @@ One authority per runtime — never two declarations:
 | nothing | pin in your overlay's devbox.json |
 
 Outside any repo, Node comes from Devbox Global, so login shells,
-systemd units and scripts have `node`/`npx`. nvm doesn't load
-machine-wide. It runs only through the `.envrc` of a repo with a
-`.nvmrc`. Global CLIs run through `npx`. Anything a project calls by
+systemd units and scripts have `node`/`npx`. A repo's own version comes
+from its environment. Global CLIs run through `npx`. Anything a project calls by
 name, like `pnpm`, goes in that project's environment, not a global
 install or a machine-wide `corepack enable`. Before switching an
 existing pnpm repo, match the pnpm major that created its
