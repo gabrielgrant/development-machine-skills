@@ -43,6 +43,10 @@
 [".config/systemd/user/claude-rc@.service"]
     type = "file"
     url = "{{ $b }}/skills/running-persistent-agents/templates/claude-rc@.service"
+[".local/bin/claude-rc-run"]
+    type = "file"
+    url = "{{ $b }}/skills/running-persistent-agents/scripts/claude-rc-run"
+    executable = true
 [".config/systemd/user/codex-rc.service"]
     type = "file"
     url = "{{ $b }}/skills/running-persistent-agents/templates/codex-rc.service"

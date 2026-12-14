@@ -17,23 +17,24 @@ here — steer entirely from the app.
 
 Once per machine. Prerequisite: `repo-env` installed *and recorded*
 (using-project-envs — the `run_onchange_install-repo-env.sh` script in
-`$SERVER_CONFIG_DIR/dotfiles/`, applied by `chezmoi apply`). ExecStart
-execs it through `bash -lc`, which finds it in `~/.local/bin`; a rebuild
-that restores the unit without that script crashloops on a missing
-binary.
+`$SERVER_CONFIG_DIR/dotfiles/`, applied by `chezmoi apply`). The unit
+finds it in `~/.local/bin` through `bash -lc`; a rebuild that restores
+the unit without that script fails every start with "`repo-env` is not
+on PATH".
 
 The [base layer](../../base/README.md) supplies the rest: the
-`claude-rc@.service` unit (through chezmoi) and `enable-claude-rc.sh`
-(run by `host/apply.sh`). Both come from this skill's `templates/` at
-the pinned base commit. A machine supplies only the data, the list of
-repos to serve:
+`claude-rc@.service` unit and its `claude-rc-run` wrapper (through
+chezmoi) and `enable-claude-rc.sh` (run by `host/apply.sh`). All three
+come from this skill's `templates/` and `scripts/` at the pinned base
+commit. A machine supplies only the data, the list of repos to serve:
 
 ```bash
 touch "$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"     # one repo per line
 ```
 
 On a machine without the base layer, copy `templates/claude-rc@.service`
-to `~/.config/systemd/user/` and `chezmoi add` it, and copy
+to `~/.config/systemd/user/` and `scripts/claude-rc-run` to
+`~/.local/bin/` (executable), `chezmoi add` both, and copy
 `templates/enable-claude-rc.sh` to `$SERVER_CONFIG_DIR/host/scripts.d/`.
 
 The linger flag and *which repos are enabled* aren't dotfile
@@ -57,28 +58,55 @@ records and enables the unit. By hand:
 
 ```bash
 cd ~/repos/<repo> && claude    # once: accept the workspace trust dialog, then quit
-systemctl --user enable --now claude-rc@<repo>           # %i = dir under ~/repos
-journalctl --user -u claude-rc@<repo> -n 20 --no-pager   # confirm it came up
+systemctl --user enable --now claude-rc@<repo>   # %i = dir under ~/repos; waits until connected
+systemctl --user status claude-rc@<repo>         # Status: "Connected (env_…), capacity 0/32"
 ```
 
-The repo needs at least one commit. `--spawn=worktree` branches per
-session, and `git worktree add` cannot branch from an unborn HEAD, so a
-freshly-`git init`ed repo passes `repo-env setup` and every check here,
-then fails at the first thread from the app. Commit the environment
-files (`repo-env setup` writes them) before enabling.
+The repo needs at least one commit. `--spawn=worktree` branches each
+session from HEAD, so in a freshly `git init`ed repo the supervisor
+connects but every thread fails: `Failed to create worktree for session
+cse_…: Failed to resolve base branch "HEAD"` (verified 2026-12-14 on
+2.1.346). `new-project` commits the environment files for you. By hand,
+commit before enabling; the unit's preflight refuses to start without a
+commit. Same-directory remote control (`/rc` in an interactive session)
+doesn't need one.
 
 Remote control refuses to start in an untrusted directory, and that
-dialog needs a terminal — the unit can't accept it for you. Untrusted,
-it crashloops until systemd gives up ("Start request repeated too
-quickly"), so read the journal rather than trusting `enable --now`'s
-exit code. Accepting trust afterwards does not revive it: once the unit
-has hit its start limit, run `systemctl --user reset-failed
-claude-rc@<repo> && systemctl --user restart claude-rc@<repo>`.
+dialog needs a terminal — the unit can't accept it for you.
 
-If `journalctl --user -u …` comes back empty for a unit that clearly
-ran, journald may be filing user-unit output only in the system journal
-(seen when the disk was nearly full). Read it there instead:
-`sudo journalctl _SYSTEMD_USER_UNIT=claude-rc@<repo>.service -n 50`.
+**Start and restart are synchronous.** The unit's wrapper,
+`claude-rc-run`, holds `systemctl --user start|restart` until the
+supervisor has registered with claude.ai, and the command exits non-zero
+if it doesn't. Before starting the supervisor it checks for the known
+misconfigurations: untrusted workspace, a blocked or denied `.envrc`, no
+commits, another remote-control instance in the directory, and missing
+`repo-env`/`claude`/`direnv`. Any of these fails the start at once with
+exit 78. systemd doesn't retry those, and every problem found is listed,
+each with its fix, on the unit's Status line. Fix them, then `systemctl
+--user restart claude-rc@<repo>`:
+
+```
+$ systemctl --user restart claude-rc@<repo>
+Job for claude-rc@<repo>.service failed because the control process exited with error code.
+$ systemctl --user status claude-rc@<repo>
+     Status: "Preflight failed: /home/…/<repo>/.envrc is blocked (new or changed since
+             last approved). Review it, then: direnv allow … && systemctl --user restart …"
+```
+
+Other failures before the supervisor connects (it exits, or 5 minutes
+pass) also fail the start, but are retried every 5s, since they may be
+transient. A unit that hits its start limit ("Start request repeated too
+quickly") stays down until `systemctl --user reset-failed
+claude-rc@<repo>`.
+
+The supervisor's output, filtered to the status screens that changed, is
+in `journalctl --user -u claude-rc@<repo>`. If that comes back empty
+for a unit that clearly ran, journald is probably writing only to its
+volatile journal in `/run`. It does that after `/var` filled up (seen
+on this pattern's first machine) and stays there until `sudo journalctl
+--flush`. Read it with `sudo journalctl
+_SYSTEMD_USER_UNIT=claude-rc@<repo>.service -n 50`, or for anything
+older than the volatile journal keeps, `sudo grep … /var/log/syslog*`.
 
 There is no headless way to accept trust, and one apparent way is a
 trap: `claude -p '…'` in an untrusted directory *runs and exits 0*

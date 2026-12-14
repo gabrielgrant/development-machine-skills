@@ -1,17 +1,23 @@
 # Persistent Claude Remote Control supervisor for one repo.
-#   Install:  ~/.config/systemd/user/claude-rc@.service
+#   Install:  ~/.config/systemd/user/claude-rc@.service, plus
+#             ~/.local/bin/claude-rc-run (this skill's scripts/claude-rc-run)
 #   Enable:   systemctl --user enable --now claude-rc@<repo>
 #             (%i is the directory name under ~/repos)
 #   Once:     loginctl enable-linger "$USER"   # keep running after logout/reboot
 #
-# Requires workspace trust accepted once interactively in the repo
-# (`cd ~/repos/<repo> && claude`), or this crashloops on every start.
+# claude-rc-run makes start and restart synchronous: `systemctl --user
+# start|restart` returns only once the supervisor has registered with
+# claude.ai, and exits non-zero if it can't. Known misconfigurations
+# (untrusted workspace, blocked .envrc, no commits, another remote-control
+# instance in the directory) fail before the supervisor starts, with exit
+# 78 and the fix on the unit's Status line (`systemctl --user status`).
+# RestartPreventExitStatus=78 keeps those from crashlooping. Other failures
+# are retried, since they may be transient (network at boot).
 #
 # Deliberately NOT `--continue`: resuming forces spawnMode to
 # single-session and skips pointer-based environment reuse. A plain start
 # reads the bridge pointer, re-registers the same environment (so threads
-# reconnect), and keeps worktree spawning. Restart is therefore idempotent
-# and needs no wrapper logic.
+# reconnect), and keeps worktree spawning.
 #
 # Stop only via `systemctl --user stop` (SIGTERM): clean shutdown
 # preserves the server-side environment so the next start reconnects
@@ -26,26 +32,32 @@ StartLimitIntervalSec=300
 StartLimitBurst=10
 
 [Service]
-Type=simple
+# READY=1 comes from claude-rc-run (the main process) once the supervisor
+# prints its environment link.
+Type=notify
 WorkingDirectory=%h/repos/%i
 # bash -lc so the machine's own shell layer applies (~/.profile ->
 # ~/.config/shell/profile.d/*: ~/.local/bin, rustup, Devbox Global) --
 # systemd --user inherits none of it, and agents need those tools.
-# repo-env exec then layers the project's direnv/devbox env on top; it
-# passes straight through in repos with no managed env.
-ExecStart=/bin/bash -lc 'exec repo-env exec claude remote-control --spawn=worktree'
-# Both streams go to the journal. stdout is noisy (the status UI redraws
-# ~1x/s, roughly 400k lines/day per repo) but it is also where Claude Code
-# prints every status and error line ("Session failed", "Environment
-# preserved") -- an earlier revision nulled stdout to save the volume and
-# that blindness later cost hours of debugging a supervisor that was
-# silently refusing work. journald's disk caps bound the cost; keep it on.
+# claude-rc-run then runs the supervisor through `repo-env exec`, which
+# layers the project's direnv/devbox env on top.
+ExecStart=/bin/bash -lc 'exec claude-rc-run'
+# The first start in a repo may build its Devbox environment, so allow
+# time; a start that never connects is killed and retried.
+TimeoutStartSec=300
+# stdout is the supervisor's status screen, filtered by claude-rc-run to
+# the screens that changed. Unfiltered, it redraws ~1x/s, roughly 400k
+# lines/day per repo. That filled journald's 4G default cap within about a
+# week, and was copied a second time into /var/log/syslog. It is also where
+# Claude Code prints every status and error line ("Session failed",
+# "Environment preserved"), so keep it.
 StandardOutput=journal
 StandardError=journal
 Restart=always
-# KillMode's default (control-group) is load-bearing: repo-env does not
-# exec claude, so MainPID is repo-env -- mixed/process would signal only it.
 RestartSec=5
+RestartPreventExitStatus=78
+# KillMode's default (control-group) is load-bearing: SIGTERM must reach
+# the claude process itself, which is a grandchild of claude-rc-run.
 KillSignal=SIGTERM
 TimeoutStopSec=60
 

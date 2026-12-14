@@ -1,0 +1,257 @@
+#!/usr/bin/python3
+"""claude-rc-run: the ExecStart of claude-rc@.service.
+
+Runs `claude remote-control --spawn=worktree` for the repo in the working
+directory, through `repo-env exec`, and makes the unit's start honest:
+
+1. Preflight. Checks for the problems known to stop a supervisor from
+   working: no commits, a blocked .envrc, another remote-control instance
+   in the directory, untrusted workspace, missing tools. It reports every
+   problem it finds, each with the command that fixes it, and exits 78
+   (EX_CONFIG). The unit's RestartPreventExitStatus=78 then stops systemd
+   from retrying a start that cannot succeed.
+2. Readiness. The unit is Type=notify, so `systemctl start/restart` waits
+   until this script sends READY=1. It does that when the supervisor
+   prints its environment link, which means it has registered with
+   claude.ai. If the supervisor exits first, or TimeoutStartSec passes,
+   the start job fails and systemctl exits non-zero.
+3. Log filter. The supervisor redraws its status screen about once a
+   second. Only screens that differ from the previous one are logged, with
+   terminal escapes removed and links written as `text <url>`. Output
+   outside the redrawn screen passes through. stderr is not touched.
+
+On SIGTERM (systemctl stop/restart) the supervisor shuts down gracefully,
+which preserves its environment so threads reconnect after the restart.
+This process ignores the signal itself and keeps logging until the
+supervisor's output ends, so its shutdown messages are not lost.
+"""
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+
+EX_CONFIG = 78
+SUPERVISOR = ["claude", "remote-control", "--spawn=worktree"]
+
+
+def notify(msg):
+    """Send a sd_notify message; a no-op when not run by systemd."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.connect(addr)
+            s.sendall(msg.encode())
+    except OSError as e:
+        print(f"claude-rc: sd_notify failed: {e}", file=sys.stderr)
+
+
+# --- Preflight ---------------------------------------------------------
+
+def claude_dir():
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+
+
+def claude_json():
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    return os.path.join(cfg, ".claude.json") if cfg else os.path.expanduser("~/.claude.json")
+
+
+def proc_args(pid):
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return [a.decode(errors="replace") for a in f.read().split(b"\0") if a]
+    except OSError:
+        return []
+
+
+def proc_start(pid):
+    """Start time in clock ticks (field 22 of /proc/<pid>/stat)."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return None
+
+
+def other_instances(root):
+    """Remote-control processes, other than this one, serving `root`."""
+    found = {}
+    # A supervisor or `claude rc` whose working directory is the repo.
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit() or int(entry) == os.getpid():
+            continue
+        try:
+            cwd = os.readlink(f"/proc/{entry}/cwd")
+        except OSError:
+            continue
+        args = proc_args(entry)
+        if cwd == root and args and "claude" in os.path.basename(args[0]) and (
+            "remote-control" in args or "--remote-control" in args or args[1:2] == ["rc"]
+        ):
+            found[int(entry)] = " ".join(args)
+    # The bridge pointer also records interactive sessions that ran /rc,
+    # whose command line doesn't say so.
+    pointer = os.path.join(claude_dir(), "projects", re.sub(r"[^A-Za-z0-9]", "-", root),
+                           "bridge-pointer.json")
+    try:
+        with open(pointer) as f:
+            p = json.load(f)
+        pid = int(p.get("pid", 0))
+        if pid and pid != os.getpid() and proc_start(pid) == str(p.get("procStart")):
+            found.setdefault(pid, " ".join(proc_args(pid)) + f" (bridge pointer, source {p.get('source')})")
+    except (OSError, ValueError, TypeError):
+        pass
+    return found
+
+
+def preflight():
+    problems = []
+    unit = None
+    try:
+        root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True,
+                              text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None, [f"{os.getcwd()} is not a git repository."]
+    root = os.path.realpath(root)
+    unit = f"claude-rc@{os.path.basename(root)}"
+    restart = f"then: systemctl --user restart {unit}"
+
+    for tool in ("repo-env", "claude", "direnv"):
+        if not shutil.which(tool):
+            problems.append(f"`{tool}` is not on PATH (PATH={os.environ.get('PATH', '')}). "
+                            "Install it per the running-persistent-agents skill, " + restart)
+
+    if subprocess.run(["git", "rev-parse", "-q", "--verify", "HEAD"], cwd=root,
+                      capture_output=True).returncode != 0:
+        problems.append("the repo has no commits yet. Each thread gets a worktree branched "
+                        "from HEAD, so every thread would fail with 'Failed to resolve base "
+                        "branch \"HEAD\"'. Commit something (new-project commits the "
+                        "environment files for you), " + restart)
+
+    if shutil.which("direnv"):
+        try:
+            st = json.loads(subprocess.run(["direnv", "status", "--json"], cwd=root,
+                                           capture_output=True, text=True).stdout)
+            rc = (st.get("state") or {}).get("foundRC")
+            if rc and rc.get("allowed") != 0:
+                how = "denied" if rc.get("allowed") == 2 else "blocked (new or changed since last approved)"
+                problems.append(f"{rc.get('path')} is {how}. Review it, then: "
+                                f"direnv allow {root} && systemctl --user restart {unit}")
+        except (OSError, ValueError, AttributeError) as e:
+            problems.append(f"could not check direnv status: {e}")
+
+    for pid, cmd in sorted(other_instances(root).items()):
+        problems.append(f"another remote-control instance already serves {root}: pid {pid}: {cmd}. "
+                        "Two in one directory strand each other's threads (see recovery.md, "
+                        "'Adopting a repo that already has a hand-started supervisor'). "
+                        f"Stop it with SIGTERM (kill -TERM {pid}, never -9), " + restart)
+
+    try:
+        with open(claude_json()) as f:
+            trusted = json.load(f).get("projects", {}).get(root, {}).get("hasTrustDialogAccepted")
+    except (OSError, ValueError):
+        trusted = None
+    if not trusted:
+        problems.append(f"the workspace is not trusted. In a terminal: cd {root} && claude "
+                        "(accept the trust dialog, then quit), " + restart)
+
+    return root, problems
+
+
+# --- Log filter --------------------------------------------------------
+
+OSC8 = re.compile(r"\x1b\]8;[^;]*;([^\x07\x1b]*)(?:\x07|\x1b\\)(.*?)\x1b\]8;;(?:\x07|\x1b\\)")
+OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+CSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+SCREEN_START = re.compile(r"^\x1b\[\d+A")       # cursor up: a redraw begins
+ENV_LINK = re.compile(r"environment=(env_[A-Za-z0-9]+)")
+CAPACITY = re.compile(r"Capacity: (\d+/\d+)")
+
+
+def clean(line):
+    line = OSC8.sub(lambda m: f"{m.group(2)} <{m.group(1)}>" if m.group(1) else m.group(2), line)
+    return CTRL.sub("", CSI.sub("", OSC.sub("", line))).rstrip()
+
+
+class Filter:
+    def __init__(self, out):
+        self.out = out
+        self.screen = None      # lines of the screen being drawn
+        self.last = None        # last screen written
+        self.env = None
+
+    def write(self, lines):
+        self.out.write("".join(l + "\n" for l in lines))
+        self.out.flush()
+
+    def end_screen(self):
+        if self.screen is not None and self.screen != self.last:
+            self.write(self.screen)
+            self.last = self.screen
+            cap = next((m.group(1) for l in self.screen if (m := CAPACITY.search(l))), None)
+            if self.env:
+                notify(f"STATUS=Connected ({self.env})" + (f", capacity {cap}" if cap else ""))
+        self.screen = None
+
+    def line(self, raw):
+        if SCREEN_START.match(raw):
+            self.end_screen()
+            self.screen = []
+        text = clean(raw)
+        if self.screen is None:
+            self.write([text])
+        else:
+            self.screen.append(text)
+        if self.env is None and (m := ENV_LINK.search(text)):
+            self.env = m.group(1)
+            notify(f"READY=1\nSTATUS=Connected ({self.env})")
+
+    def close(self):
+        self.end_screen()
+
+
+def main():
+    root, problems = preflight()
+    if problems:
+        for p in problems:
+            print(f"claude-rc: {p}", file=sys.stderr)
+        notify("STATUS=Preflight failed: " + " | ".join(problems))
+        return EX_CONFIG
+
+    # Keep running through SIGTERM/SIGINT: the supervisor gets the signal
+    # too (systemd signals the whole cgroup) and shuts down gracefully;
+    # this process logs until its output ends. A handler, unlike SIG_IGN,
+    # is reset to the default in the child, so the supervisor still sees it.
+    received = []
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda s, _f: received.append(s))
+
+    env = dict(os.environ)
+    env.pop("NOTIFY_SOCKET", None)      # readiness is this script's job
+    child = subprocess.Popen(["repo-env", "exec", *SUPERVISOR], cwd=root, env=env,
+                             stdout=subprocess.PIPE)
+    notify(f"STATUS=Starting supervisor in {root}")
+    filt = Filter(sys.stdout)
+    for raw in child.stdout:
+        filt.line(raw.decode(errors="replace").rstrip("\r\n"))
+    filt.close()
+    code = child.wait()
+    if code < 0:
+        # Died from a signal: die from the same one, so systemd sees what
+        # actually happened (SIGTERM during a stop counts as clean).
+        signal.signal(-code, signal.SIG_DFL)
+        os.kill(os.getpid(), -code)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

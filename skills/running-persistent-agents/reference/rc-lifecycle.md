@@ -57,11 +57,24 @@ The status UI redraws ~1x/s and there is no flag to suppress it while
 keeping real output: `--headless` in the binary is the Chrome
 integration, `--quiet`/`--silent` are git-subprocess flags, and
 `--log-level`/`--log-file` belong to the `gateway` subcommand, not
-`remote-control`. So the choice is journal the whole stream (status
-noise included, bounded by journald's disk caps — this is what the unit
-does) or filter it through a wrapper that drops the pure-redraw lines
-(`Capacity`, `space to show`, `Continue coding`) while keeping the rest.
-Do not null it: Claude Code's own errors ride the same stdout stream.
+`remote-control`. Do not null it: Claude Code's own errors ride the
+same stdout stream.
+
+So the unit's wrapper, `claude-rc-run`, filters it instead. A redraw
+starts with a cursor-up escape (`ESC[<n>A`), and the wrapper logs a
+redrawn screen only when it differs from the last one it logged.
+Anything printed outside a screen passes through. Escapes are stripped
+and links rewritten as `text <url>`, so journald stores plain text
+rather than `[57B blob data]`. Tested against recorded output, it turned
+28 hours from one supervisor (804,752 lines) into 48 lines, and every
+distinct line in the input survived. If a future version adds something
+that changes on every redraw, such as a clock, the filter degrades to
+logging every screen, and loses nothing.
+
+Unfiltered, about 400k lines a day per repo went to the journal, and
+journald's default `ForwardToSyslog=yes` copied them into
+`/var/log/syslog` as text. When the disk filled on 2026-10-17, logs
+were about 6G of it.
 
 ## Why not --continue
 

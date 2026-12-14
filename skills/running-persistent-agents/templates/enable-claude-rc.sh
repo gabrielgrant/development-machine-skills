@@ -55,6 +55,7 @@ sys.exit(0 if d.get("projects", {}).get(sys.argv[2], {}).get("hasTrustDialogAcce
 PY
 }
 
+failed=()
 for repo in "${REPOS[@]+"${REPOS[@]}"}"; do
     if [ ! -d "$HOME/repos/$repo" ]; then
         echo "==> ~/repos/$repo missing; skipping claude-rc@$repo"
@@ -69,11 +70,20 @@ for repo in "${REPOS[@]+"${REPOS[@]}"}"; do
     if systemctl --user is-active --quiet "claude-rc@$repo"; then
         continue
     fi
-    # A unit that crashlooped (e.g. started before trust was accepted) sits
-    # at its start limit until reset; enable --now alone won't revive it.
+    # A failed unit (a failed preflight, or retries that hit the start
+    # limit) stays down until reset; enable --now alone won't revive it.
     if systemctl --user is-failed --quiet "claude-rc@$repo"; then
         systemctl --user reset-failed "claude-rc@$repo"
     fi
     echo "==> Enabling claude-rc@$repo"
-    systemctl --user enable --now "claude-rc@$repo"
+    # The start waits until the supervisor connects and fails if it can't
+    # (claude-rc-run); report that and carry on with the other repos.
+    if ! systemctl --user enable --now "claude-rc@$repo"; then
+        echo "    claude-rc@$repo did not start. The reason: systemctl --user status claude-rc@$repo" >&2
+        failed+=("$repo")
+    fi
 done
+if [ "${#failed[@]}" -gt 0 ]; then
+    echo "==> Failed to start: ${failed[*]}" >&2
+    exit 1
+fi
