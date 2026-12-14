@@ -57,6 +57,13 @@ PY
 
 failed=()
 for repo in "${REPOS[@]+"${REPOS[@]}"}"; do
+    # Same rule as new-project: other characters get escaped by systemd,
+    # and %i would then not name the directory.
+    case "$repo" in
+        *[!A-Za-z0-9._-]*)
+            echo "==> \"$repo\" in $REPOS_FILE: only letters, digits, '.', '_' and '-' are allowed; skipping" >&2
+            continue ;;
+    esac
     if [ ! -d "$HOME/repos/$repo" ]; then
         echo "==> ~/repos/$repo missing; skipping claude-rc@$repo"
         continue

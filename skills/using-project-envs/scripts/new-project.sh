@@ -105,6 +105,14 @@ fi
 [ "$serve" -eq 1 ] || exit 0
 
 # --- optional: persistent agent (running-persistent-agents) ---
+# The name becomes a systemd instance (claude-rc@<name>) and a line in the
+# manifest. Outside these characters systemd escapes the instance, so %i
+# no longer names the directory, and a newline would add a second line.
+case "$repo" in
+    ''|*[!A-Za-z0-9._-]*)
+        echo "can't serve \"$repo\": a served repo's directory name may contain only letters, digits, '.', '_' and '-'" >&2
+        exit 1 ;;
+esac
 [ -f "$ENABLE_SCRIPT" ] || {
     echo "$ENABLE_SCRIPT missing — install running-persistent-agents first" >&2
     exit 1
