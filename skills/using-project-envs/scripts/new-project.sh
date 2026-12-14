@@ -156,14 +156,94 @@ fi
 # The manifest is the record of what should be served; the host script reads
 # it and owns linger, the trust check and enabling. Add to it, then run the
 # script, so enabling logic lives in exactly one place.
+#
+# The record is committed here, or a served repo stays uncommitted until
+# someone remembers. The commit holds exactly one change, this repo's line,
+# even when server-config has other uncommitted work, in this file or
+# elsewhere: it is built in a temporary index from HEAD's copy of the file
+# plus the line (the scripted equivalent of `add -p` for one line), so
+# nothing else is swept in and nothing is stashed. Afterwards the real
+# index gets the line too, and the working tree already has it, so other
+# pending edits are left exactly as they were. (A stash would not do: the
+# other edits are usually lines appended at the same end of the file, so
+# popping them back conflicts.)
+#
+# The commit comes before enabling, because the record is what should be
+# served: if the start fails, apply.sh retries it from the list. A rerun
+# commits a line that an earlier run added but never committed.
+REPOS_REL="host/claude-rc-repos.txt"
+
+# stdin plus line $1 at the end (unless already a line), newline-terminated.
+with_line() {
+    local c
+    c="$(cat; echo x)"; c="${c%x}"
+    if printf '%s' "$c" | grep -qxF -- "$1"; then printf '%s' "$c"; return; fi
+    if [ -n "$c" ] && [ "${c: -1}" != $'\n' ]; then c+=$'\n'; fi
+    printf '%s%s\n' "$c" "$1"
+}
+
+# Runs from an `if`, where set -e is off: every step checks itself.
+commit_record() {
+    local g=(git -C "$SERVER_CONFIG_DIR") head_blob blob idx_blob new_idx tmp
+    "${g[@]}" rev-parse --git-dir >/dev/null 2>&1 ||
+        { echo "    $SERVER_CONFIG_DIR is not a git repo; not committed"; return 0; }
+    "${g[@]}" rev-parse -q --verify HEAD >/dev/null ||
+        { echo "    $SERVER_CONFIG_DIR has no commits yet; not committed"; return 0; }
+    head_blob="$("${g[@]}" rev-parse -q --verify "HEAD:$REPOS_REL" || true)"
+    if [ -n "$head_blob" ] &&
+       "${g[@]}" cat-file blob "$head_blob" | grep -qxF -- "$repo"; then
+        return 0    # already committed
+    fi
+    if [ -n "$head_blob" ]; then
+        blob="$("${g[@]}" cat-file blob "$head_blob" | with_line "$repo" |
+                "${g[@]}" hash-object -w --stdin)" || return 1
+    else
+        blob="$(printf '' | with_line "$repo" | "${g[@]}" hash-object -w --stdin)" || return 1
+    fi
+    tmp="$(mktemp)" && rm -f "$tmp" || return 1
+    if ! { GIT_INDEX_FILE="$tmp" "${g[@]}" read-tree HEAD &&
+           GIT_INDEX_FILE="$tmp" "${g[@]}" update-index --add \
+               --cacheinfo "100644,$blob,$REPOS_REL" &&
+           GIT_INDEX_FILE="$tmp" "${g[@]}" commit -q -m "Serve $repo with claude-rc
+
+Recorded by new-project --serve (using-project-envs)."; }; then
+        rm -f "$tmp"; return 1
+    fi
+    rm -f "$tmp"
+    # Real index: if it matched the old HEAD (nothing staged here), it now
+    # matches the new one; if something was staged, keep that plus the line;
+    # a staged deletion stays staged.
+    idx_blob="$("${g[@]}" ls-files -s -- "$REPOS_REL" | awk '{print $2}')"
+    if [ "$idx_blob" = "$head_blob" ]; then
+        new_idx="$blob"
+    elif [ -n "$idx_blob" ]; then
+        new_idx="$("${g[@]}" cat-file blob "$idx_blob" | with_line "$repo" |
+                   "${g[@]}" hash-object -w --stdin)" || return 1
+    else
+        new_idx=""
+    fi
+    if [ -n "$new_idx" ]; then
+        "${g[@]}" update-index --add --cacheinfo "100644,$new_idx,$REPOS_REL" || return 1
+    fi
+    echo "    committed in $SERVER_CONFIG_DIR: $("${g[@]}" log --oneline -1)"
+    if [ -n "$("${g[@]}" status --porcelain -- "$REPOS_REL")" ]; then
+        echo "    other uncommitted changes to $REPOS_REL, left as they were:"
+        "${g[@]}" --no-pager diff HEAD -- "$REPOS_REL" |
+            grep -E '^[-+][^-+]' | sed 's/^/      /' || true
+    fi
+}
+
 if ! grep -qxF "$repo" "$REPOS_FILE" 2>/dev/null; then
     echo "==> recording $repo in $REPOS_FILE"
+    mkdir -p "$(dirname "$REPOS_FILE")"
     # Don't glue the name onto a last line that lacks its newline.
     if [ -s "$REPOS_FILE" ] && [ -n "$(tail -c1 "$REPOS_FILE")" ]; then
         echo >> "$REPOS_FILE"
     fi
     echo "$repo" >> "$REPOS_FILE"
-    echo "    commit $SERVER_CONFIG_DIR when you're happy with it"
+fi
+if ! commit_record; then
+    echo "    committing $repo's line failed; commit $REPOS_REL in $SERVER_CONFIG_DIR yourself" >&2
 fi
 
 bash "$ENABLE_SCRIPT"

@@ -61,8 +61,11 @@ how build output and secrets get committed. Anything else is reported,
 not staged. With `--serve` it first gets workspace trust — opening
 `claude` for the person to accept the dialog (it defaults to "No"),
 then closing it once `~/.claude.json` records the acceptance — and
-then appends the repo to `host/claude-rc-repos.txt` and runs
-`host/scripts.d/enable-claude-rc.sh`, so enabling lives in one place. Run from a terminal with neither `--serve` nor `--no-serve`,
+then appends the repo to `host/claude-rc-repos.txt`, commits that one
+file in server-config, and runs `host/scripts.d/enable-claude-rc.sh`, so
+enabling lives in one place. The commit holds only that repo's line,
+even when server-config has other uncommitted edits (in the list or
+elsewhere); those are left as they were. Run from a terminal with neither `--serve` nor `--no-serve`,
 it asks.
 
 The four entry shapes — empty directory, directory with files but no
