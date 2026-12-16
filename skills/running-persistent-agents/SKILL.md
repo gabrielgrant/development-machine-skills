@@ -149,7 +149,8 @@ survive SSH disconnects. That's tmux's only remaining role here.
 ## When something breaks
 
 Dead or duplicated threads, orphaned worktrees, reviving old sessions,
-adopting a hand-started supervisor:
+adopting a hand-started supervisor, the picker showing "*N* of 1
+sessions":
 [reference/recovery.md](reference/recovery.md). What resume does under
 the covers — the pointer file, environment reuse, what each failure
 message means: [reference/rc-lifecycle.md](reference/rc-lifecycle.md).

@@ -100,10 +100,33 @@ Second, pointer-based environment reuse is gated on *not* resuming
 A plain `claude remote-control --spawn=worktree` gets both: it reads the
 pointer, re-registers the same `env_...` so existing threads reconnect,
 and keeps worktree spawning. That is why the unit takes no resume flag
-and needs no wrapper — restart is just the same command again.
+and needs no resume logic: restart is just the same command again;
+`claude-rc-run` adds start-up checks and log filtering, nothing about
+resuming.
 
 (`--continue` remains the right tool for a one-off manual reattach to a
 single session, which is what its help describes.)
+
+## `--session-id` beside a running supervisor
+
+Resuming is single-session, so `--session-id` re-registers the thread's
+own environment at capacity 1. For a thread the supervisor spawned, that
+is the supervisor's environment: its open threads keep working, but "new
+thread" lands in an existing one. Ctrl-C keeps the environment, not the
+capacity; only a unit restart restores 32. The split-brain guard misses
+it: it reads only the cwd's pointer, and a worktree has none. Observed on
+claude 2.1.252 (2026-09-02); not re-checked since.
+
+So Ctrl-C the revive before restarting the unit. Nothing enforces that
+order: `claude-rc-run`'s other-instance check only looks at processes in
+the repo root, not in worktrees.
+
+The run also leaves a `bridge-pointer.json` in the worktree's project dir
+(`~/.claude/projects/<encoded worktree path>/`; `_` is encoded as `-`).
+Only a later `claude remote-control` started from that same worktree
+reads it, and by the pointer-reuse rules in this doc it would try to reuse the
+environment it names. The supervisor reads the repo root's pointer, not
+this one. Deleting it is optional.
 
 ## Pointer ownership: one owner per directory
 
