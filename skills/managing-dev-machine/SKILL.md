@@ -13,10 +13,11 @@ owner; anything unowned is drift.
 | Host packages, Docker, services, groups, firewall | apt manifest + idempotent apply/host scripts | `$SERVER_CONFIG_DIR/host/` |
 | Actual `/etc` change history | etckeeper | `/etc/.git` (local only, sensitive) |
 | Shell/git/ssh config (dotfiles) | chezmoi | `$SERVER_CONFIG_DIR/dotfiles/` |
-| Everyday CLI tools (rg, jq, fzf, gh...) | Devbox Global | `$SERVER_CONFIG_DIR/devbox-global/` |
+| Everyday CLI tools (rg, jq, fzf, gh...) | Devbox Global | each layer's `devbox-global/packages.txt`; the machine layer's `devbox-global/` holds `devbox.json`/`devbox.lock` |
 | Per-repo dev environments | Devbox/devcontainer overlays | `$SERVER_CONFIG_DIR/environments/<host>/<owner>/<repo>/` |
 | Runtime versions in a project | the project's own declaration (`.nvmrc` → fnm, `rust-toolchain.toml` → rustup, `devbox.json` pin) | project repo |
 | What the pattern itself needs on every machine (base packages, enable scripts, shell snippets, units, hooks, apply/audit tools) | the base layer, pinned | `$SERVER_CONFIG_DIR/base` (submodule of this repo; see `base/README.md`) |
+| What several machines share, opt-in mixins | further layers | the repo root of a shared server-config, or submodules listed in `layers.txt` (see `base/README.md#layers`) |
 | Custom nix packaging for tools | local flakes | `$SERVER_CONFIG_DIR/packages/<tool>/` |
 | Migration/baseline inventories | plain files in git | `$SERVER_CONFIG_DIR/inventories/` |
 | Repos, agent session state, caches, secrets | backups — never the config repo | backup target |
@@ -28,6 +29,11 @@ owner; anything unowned is drift.
   submodule pins this repo; the rest of server-config is this machine's
   choices layered on top. Fix something every machine needs in the base
   (this repo), not in one machine's server-config.
+- Several machines share one server-config: each has a name and keeps
+  its own files in `machines/<name>/`, and the repo root holds what they
+  share. Don't use a branch per machine or copy files between repos. The
+  layer model and both layouts are in
+  [`base/README.md`](../../base/README.md#several-machines).
 - Shell startup: `~/.bashrc` and `~/.profile` keep their distro content and
   gain one chezmoi-managed marker block that sources
   `~/.config/shell/bashrc.d/*.sh` / `~/.config/shell/profile.d/*.sh`.

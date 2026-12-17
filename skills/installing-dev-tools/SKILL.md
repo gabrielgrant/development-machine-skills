@@ -178,11 +178,18 @@ in backups.
 1. Fresh login shell: `command -v <tool>` works.
 2. `chezmoi diff` clean (or triaged via normalizing-dotfiles).
 3. Rerun of the install step is a no-op.
-4. If Devbox Global changed, sync the tracked copy — `devbox global
-   add` edits only the live config, so the repo silently desyncs
-   otherwise:
+4. If Devbox Global changed, record it: list the package in the machine
+   layer's `devbox-global/packages.txt`, or in a shared layer's for a
+   tool every machine should get, and sync the tracked copy. `devbox
+   global add` edits only the live config, so otherwise the repo
+   silently desyncs, and the audit reports the package as `unlisted`.
+   Rerunning `host/apply.sh` does the sync, or copy by hand into the
+   machine layer (`machines/<name>/devbox-global/` in a shared repo):
    ```bash
    cp ~/.local/share/devbox/global/default/devbox.{json,lock} \
       "$SERVER_CONFIG_DIR/devbox-global/"
    ```
+   To remove one, `devbox global rm` it and take it out of the list. On
+   other machines sharing the list, the audit then shows it as
+   `unlisted` until it's removed there too.
 5. Commit with provenance: method, version, reason.

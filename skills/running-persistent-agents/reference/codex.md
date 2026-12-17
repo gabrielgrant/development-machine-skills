@@ -59,7 +59,7 @@ use `--no-daemon` instead: it drops the updater and the control socket
 that SSH clients use. The [base layer](../../../base/README.md)
 installs the unit through chezmoi and enables it with
 `enable-codex-rc.sh` from `host/apply.sh`. A machine without Codex skips
-both: list `enable-codex-rc.sh` in `host/base-skip.txt` and
+both: list `enable-codex-rc.sh` in `host/skip.txt` and
 `.config/systemd/user/codex-rc.service` in `dotfiles/.chezmoiignore`.
 
 There is no per-repo step and no trust gate to script around. Codex

@@ -28,11 +28,24 @@
 set -euo pipefail
 
 SERVER_CONFIG_DIR="${SERVER_CONFIG_DIR:-$HOME/server-config}"
-# A personal host script of the same name replaces the base layer's copy.
-ENABLE_SCRIPT="$SERVER_CONFIG_DIR/host/scripts.d/enable-claude-rc.sh"
-[ -f "$ENABLE_SCRIPT" ] ||
-    ENABLE_SCRIPT="$SERVER_CONFIG_DIR/base/base/host/scripts.d/enable-claude-rc.sh"
-REPOS_FILE="$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"
+# A later layer's host script of the same name replaces an earlier one's,
+# and the served-repo list belongs to the machine layer (see base/README.md).
+SC_LAYERS=("$SERVER_CONFIG_DIR/base/base" "$SERVER_CONFIG_DIR")
+SC_MACHINE_DIR="$SERVER_CONFIG_DIR"
+LAYERS_LIB="$SERVER_CONFIG_DIR/base/base/lib/layers.sh"
+if [ -f "$LAYERS_LIB" ]; then
+    # shellcheck source-path=SCRIPTDIR source=../../../base/lib/layers.sh
+    . "$LAYERS_LIB"
+    sc_resolve_layers
+fi
+ENABLE_SCRIPT="$SERVER_CONFIG_DIR/base/base/host/scripts.d/enable-claude-rc.sh"
+for ((i = ${#SC_LAYERS[@]} - 1; i >= 0; i--)); do
+    if [ -f "${SC_LAYERS[i]}/host/scripts.d/enable-claude-rc.sh" ]; then
+        ENABLE_SCRIPT="${SC_LAYERS[i]}/host/scripts.d/enable-claude-rc.sh"
+        break
+    fi
+done
+REPOS_FILE="$SC_MACHINE_DIR/host/claude-rc-repos.txt"
 CLAUDE_JSON="$HOME/.claude.json"
 
 serve=""
@@ -179,7 +192,7 @@ fi
 # The commit comes before enabling, because the record is what should be
 # served: if the start fails, apply.sh retries it from the list. A rerun
 # commits a line that an earlier run added but never committed.
-REPOS_REL="host/claude-rc-repos.txt"
+REPOS_REL="${REPOS_FILE#"$SERVER_CONFIG_DIR"/}"
 
 # stdin plus line $1 at the end (unless already a line), newline-terminated.
 with_line() {

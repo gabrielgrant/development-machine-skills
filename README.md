@@ -75,6 +75,9 @@ The host package manifest, chezmoi dotfiles, Devbox Global packages,
 and per-repo overlays each own a different layer of configuration.
 The private `server-config` repo records how to rebuild those layers.
 See [the layer model and conventions](skills/managing-dev-machine/SKILL.md).
+Several machines can share one server-config, each with its own
+`machines/<name>/` beside what they share, and opt-in mixins can be
+layered in. See [layers](base/README.md#layers).
 
 | Task | Skill |
 |---|---|

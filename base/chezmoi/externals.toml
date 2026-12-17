@@ -1,5 +1,5 @@
-# Base-layer files for chezmoi, included by the machine's
-# dotfiles/.chezmoiexternal.toml.tmpl. Each maps a target under $HOME to a
+# Base-layer files for chezmoi, included (through layer-externals.tmpl) by
+# the machine's dotfiles/.chezmoiexternal.toml.tmpl. Each maps a target under $HOME to a
 # file in the pinned base checkout (server-config/base). Skip one by
 # listing its target in dotfiles/.chezmoiignore.
 {{- $b := printf "file://%s/../base" .chezmoi.sourceDir }}

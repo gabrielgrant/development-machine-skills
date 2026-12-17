@@ -1,0 +1,20 @@
+{{- /*
+  Every layer's chezmoi externals, included by the machine's
+  dotfiles/.chezmoiexternal.toml.tmpl stub. Base's come first; then each
+  later layer's chezmoi/externals.toml, in the order apply.sh wrote to
+  ~/.config/server-config/layers (rerun apply.sh after changing layers).
+  A layer's externals.toml is a template that gets the usual data plus
+  .layerDir, its layer's absolute path, for building file:// URLs.
+*/ -}}
+{{ includeTemplate "../base/base/chezmoi/externals.toml" . }}
+{{- $layers := joinPath .chezmoi.homeDir ".config/server-config/layers" }}
+{{- if stat $layers }}
+{{-   range (include $layers | trim | splitList "\n") }}
+{{-     $ext := joinPath . "chezmoi/externals.toml" }}
+{{-     if and . (stat $ext) }}
+
+# Layer {{ . }}
+{{ includeTemplate $ext (merge (dict "layerDir" .) $) }}
+{{-     end }}
+{{-   end }}
+{{- end }}
