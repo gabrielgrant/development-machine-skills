@@ -128,6 +128,11 @@ else
 fi
 
 # --- 5. chezmoi + devbox binaries ---
+# Deliberate exception to installing-dev-tools' rule that a wrapped
+# installer's script is checksummed before it runs: these run only when
+# the tool is missing (a new machine), which should get the latest
+# release, and both check the real binary against its release's
+# checksums (devbox's launcher does so when it first runs).
 mkdir -p "$BIN_DIR"
 if ! have chezmoi && [ ! -x "$BIN_DIR/chezmoi" ]; then
     log "Installing chezmoi to $BIN_DIR"
