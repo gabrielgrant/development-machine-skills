@@ -32,6 +32,10 @@ commit. A machine supplies only the data, the list of repos to serve:
 touch "$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"     # one repo per line
 ```
 
+In a server-config shared by several machines, the list is per machine:
+`machines/<name>/host/claude-rc-repos.txt`
+([layers](../../base/README.md#layers)).
+
 On a machine without the base layer, copy `templates/claude-rc@.service`
 to `~/.config/systemd/user/` and `scripts/claude-rc-run` to
 `~/.local/bin/` (executable), `chezmoi add` both, and copy

@@ -4,7 +4,7 @@
 # upstream Nix still labels flakes experimental. This only lets nix
 # *understand* flake files; trusting a repo's environment stays per repo
 # (`direnv allow`). Devbox already uses flakes internally, passing the flag
-# itself. Idempotent. Skip via host/base-skip.txt.
+# itself. Idempotent. Skip via host/skip.txt.
 set -euo pipefail
 
 CONF=/etc/nix/nix.custom.conf   # the installer's file for local settings

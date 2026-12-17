@@ -9,6 +9,18 @@ case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;;
 section() { printf '\n=== %s ===\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
+section "LAYERS"
+LIB="$(dirname "$(readlink -f "$0")")/../../../base/lib/layers.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../base/lib/layers.sh
+. "$LIB"
+sc_resolve_layers
+for layer in "${SC_LAYERS[@]}"; do
+    if [ -d "$layer" ]; then sc_layer_label "$layer"
+    else echo "$(sc_layer_label "$layer") (missing: run host/apply.sh)"; fi
+done
+for err in "${SC_LAYER_ERRORS[@]}"; do echo "PROBLEM: $err"; done
+MACHINE_DIR="$SC_MACHINE_DIR"
+
 section "CHEZMOI DIFF"
 if have chezmoi; then
     if out=$(chezmoi diff 2>&1) && [ -z "$out" ]; then
@@ -36,14 +48,12 @@ for f in "$HOME/.bashrc" "$HOME/.profile"; do
         sed "s|^|$f: suspicious: |" || true
 done
 
-section "APT DRIFT (manual packages in neither manifest nor baseline)"
-MANIFEST="$SERVER_CONFIG_DIR/host/apt-packages.txt"
-BASELINE="$SERVER_CONFIG_DIR/host/apt-baseline.txt"
-BASE_MANIFEST="$SERVER_CONFIG_DIR/base/base/host/apt-packages.txt"
+section "APT DRIFT (manual packages in neither a layer's manifest nor the baseline)"
+MANIFEST="$MACHINE_DIR/host/apt-packages.txt"
+BASELINE="$MACHINE_DIR/host/apt-baseline.txt"
 if [ -f "$MANIFEST" ]; then
     drift=$(comm -23 <(apt-mark showmanual | sort -u) \
-        <(grep -hvE '^[[:space:]]*(#|$)' "$MANIFEST" "$BASELINE" "$BASE_MANIFEST" 2>/dev/null |
-            sed 's/[[:space:]]*$//' | sort -u))
+        <({ sc_apt_wanted; sc_list "$BASELINE"; } | sort -u))
     if [ -n "$drift" ]; then
         printf 'unrecorded: %s\n' $drift | head -n 60
     else
@@ -66,11 +76,11 @@ section "UNMANAGED USER BINARIES"
 # ~/.local/.crates.toml) or its name appears in the code of a server-config
 # install script (comments and messages don't count — they name neighbours).
 # Anything else has no owner: installing-dev-tools ladder, or remove.
-bin_records=$(ls "$SERVER_CONFIG_DIR"/host/scripts.d/*.sh \
-    "$SERVER_CONFIG_DIR"/dotfiles/run_* "$SERVER_CONFIG_DIR"/packages/*/* \
-    "$SERVER_CONFIG_DIR"/base/skills/setting-up-dev-machine/scripts/apply.sh \
-    "$SERVER_CONFIG_DIR"/base/base/host/scripts.d/*.sh \
-    "$SERVER_CONFIG_DIR"/base/base/dotfiles/scripts/* 2>/dev/null)
+bin_records=$(ls "$SERVER_CONFIG_DIR"/dotfiles/run_* "$SERVER_CONFIG_DIR"/packages/*/* \
+    "$SERVER_CONFIG_DIR"/base/skills/setting-up-dev-machine/scripts/apply.sh 2>/dev/null
+    for layer in "${SC_LAYERS[@]}"; do
+        ls "$layer"/host/scripts.d/*.sh "$layer"/dotfiles/scripts/* 2>/dev/null
+    done)
 managed_bins=$(chezmoi managed --include=files 2>/dev/null | grep -E '^(\.local/)?bin/' || true)
 bin_drift=0
 while IFS= read -r bin; do
@@ -120,7 +130,7 @@ echo "(done)"
 
 section "DEVBOX GLOBAL (live config vs tracked copy)"
 DBG_LIVE="$HOME/.local/share/devbox/global/default"
-DBG_TRACKED="$SERVER_CONFIG_DIR/devbox-global"
+DBG_TRACKED="$MACHINE_DIR/devbox-global"
 if ! have devbox; then
     echo "devbox not installed"
 elif [ ! -f "$DBG_TRACKED/devbox.json" ]; then
@@ -135,6 +145,40 @@ else
         fi
     done
     [ "$dbg_drift" -eq 0 ] && echo "clean"
+fi
+
+section "DEVBOX GLOBAL PACKAGES (installed vs the layers' lists)"
+# apply.sh only adds, so a package dropped from a list, or added by hand
+# and never listed, stays installed: "unlisted". "missing" means apply.sh
+# hasn't run since a list gained it; "version" that the last layer to list
+# it pins another version than the one installed.
+if ! have devbox || [ ! -f "$DBG_LIVE/devbox.json" ]; then
+    echo "no live Devbox Global config"
+elif [ ! -f "$DBG_TRACKED/packages.txt" ]; then
+    echo "no $(sc_layer_label "$DBG_TRACKED")/packages.txt yet: host/apply.sh seeds it"
+else
+    wanted=$(sc_devbox_wanted)
+    installed=$(sc_devbox_installed "$DBG_LIVE/devbox.json")
+    pkg_drift=0
+    while IFS= read -r entry; do
+        [ -n "$entry" ] || continue
+        if ! cut -f1 <<<"$wanted" | sed 's/@.*//' | grep -qxF -- "${entry%@*}"; then
+            echo "unlisted: $entry (in no layer's devbox-global/packages.txt, or skipped)"
+            pkg_drift=1
+        fi
+    done <<<"$installed"
+    while IFS=$'\t' read -r entry label; do
+        [ -n "$entry" ] || continue
+        have_entry=$(awk -v n="${entry%@*}" '{ e = $0; sub(/@.*/, "", e) } e == n { print; exit }' <<<"$installed")
+        if [ -z "$have_entry" ]; then
+            echo "missing: $entry (listed by $label; run host/apply.sh)"
+            pkg_drift=1
+        elif [[ "$entry" == *@* ]] && [ "$have_entry" != "$entry" ]; then
+            echo "version: $have_entry installed, $label lists $entry"
+            pkg_drift=1
+        fi
+    done <<<"$wanted"
+    [ "$pkg_drift" -eq 0 ] && echo "clean"
 fi
 
 section "SERVER-CONFIG REPO"

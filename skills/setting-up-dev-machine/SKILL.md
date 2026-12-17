@@ -49,6 +49,12 @@ pinned base copy. For machine-specific changes, edit
 To pick up base fixes, review the diff, move the submodule pin, commit,
 and rerun it.
 
+For a machine that joins a server-config shared with other machines,
+clone that repo with `--recurse-submodules` instead, write the machine's
+name to `~/.config/server-config/machine`, and run its `host/apply.sh`.
+Its own files then go in `machines/<name>/` instead of `host/`.
+[Several machines](../../base/README.md#several-machines)
+
 Open a fresh Bash login shell after the first apply. Before committing,
 check `git -C "$SERVER_CONFIG_DIR" var GIT_AUTHOR_IDENT`. Set
 `user.name` and `user.email` in that repository if they are missing.
@@ -84,19 +90,25 @@ and let the apt manifest own the packages. [Docker template](templates/install-d
 
 ### 5. Set up Devbox Global
 
+List the tools in the machine layer's `devbox-global/packages.txt` (a
+shared repo's root `devbox-global/packages.txt` for tools every machine
+gets), then rerun `host/apply.sh`, which adds what is missing and copies
+`devbox.json` and `devbox.lock` into the machine layer's
+`devbox-global/`:
+
 ```bash
-devbox global add ripgrep jq fd fzf bat gh
-devbox global install
-profile=$(devbox global path)
-cp "$profile"/devbox.{json,lock} "$SERVER_CONFIG_DIR/devbox-global/"
+printf '%s\n' ripgrep@latest jq@latest fd@latest fzf@latest bat@latest gh@latest \
+    >> "$SERVER_CONFIG_DIR/devbox-global/packages.txt"
+devbox global add ripgrep@latest      # apply.sh skips Devbox until Nix exists
+"$SERVER_CONFIG_DIR/host/apply.sh"
 ```
 
 The first Devbox package operation installs Nix if it is missing. On a
 fresh server this needs sudo and changes system configuration. Review
 `sudo etckeeper vcs status --short` and record the installer changes
 with `sudo etckeeper commit "Install Nix for Devbox Global"` if needed.
-Commit both Devbox files to server-config so the resolved package
-versions are available for a rebuild.
+Commit the list and both Devbox files to server-config so the resolved
+package versions are available for a rebuild.
 
 ### 6. Verify
 
@@ -131,10 +143,13 @@ installing an agent or any language toolchain on the target.
 
 ## Why a shell script and manifest, not Ansible
 
-For a single machine the declarative **manifest is the asset**, not the
-tool: `apt install` is already idempotent, and drift detection is a `comm`
-against `apt-mark showmanual` (built into apply.sh and the audit).
-Reintroduce Ansible (or similar) if any of these become true: a second
-machine to keep in sync, templated system config files, or more than a
-handful of managed services — at that point, translate `apt-packages.txt`
-and `scripts.d/` into roles and keep the same layer boundaries.
+The declarative **manifest is the asset**, not the tool: `apt install`
+is already idempotent, and drift detection is a `comm` against
+`apt-mark showmanual` (built into apply.sh and the audit). Several
+machines are covered by [layers](../../base/README.md#layers): each
+machine applies the union of its layers' lists. Reintroduce Ansible (or
+similar) if machines need to be driven from one place rather than each
+applying itself, or for templated system config files, or more than a
+handful of managed services. At that point, translate the layers'
+`apt-packages.txt` and `scripts.d/` into roles and keep the same layer
+boundaries.

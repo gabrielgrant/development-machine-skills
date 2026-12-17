@@ -3,29 +3,36 @@
 # Bootstraps a fresh box AND is the ongoing apply tool. Idempotent: a clean
 # second run is the reproducibility test.
 #
-# Two layers, applied together:
+# Layers, applied in order (base/lib/layers.sh resolves them; the model is
+# in base/README.md):
 #   base      the pattern itself, pinned as the server-config/base submodule
-#             (this repo): base/host/apt-packages.txt, base/host/scripts.d/,
-#             and dotfiles via base/chezmoi/externals.toml.
-#   personal  this machine's choices in server-config: host/apt-packages.txt,
-#             host/scripts.d/, dotfiles/. A personal script with the same name
-#             as a base one replaces it; host/base-skip.txt lists base
-#             packages/scripts to leave out; dotfiles/.chezmoiignore skips base
-#             dotfiles.
+#             (this repo).
+#   extra     what the machine layer's layers.txt lists: mixins, a shared
+#             repo pinned as a submodule.
+#   root      server-config itself, when several machines share it and each
+#             has a machines/<name>/ layer.
+#   machine   machines/<name>/, or server-config itself for a repo per
+#             machine (the default: no machine name set).
+# Each layer may have host/apt-packages.txt, host/scripts.d/,
+# devbox-global/packages.txt and chezmoi/externals.toml. Lists are unioned;
+# a later layer's host script of the same name replaces an earlier one;
+# host/skip.txt and devbox-global/skip.txt leave out earlier layers' items.
+# The machine layer alone holds the apt baseline and Devbox Global's
+# devbox.json/lock; server-config's dotfiles/ is the one chezmoi source.
 # Update the base by moving the submodule pin and rerunning this script.
 set -euo pipefail
 umask 022
 
 SERVER_CONFIG_DIR="${SERVER_CONFIG_DIR:-$HOME/server-config}"
+export SERVER_CONFIG_DIR
 HOST_DIR="$SERVER_CONFIG_DIR/host"
 BASE_DIR="$SERVER_CONFIG_DIR/base"
 BASE_URL="${DEV_MACHINE_BASE_URL:-https://github.com/gabrielgrant/development-machine-skills}"
-MANIFEST="$HOST_DIR/apt-packages.txt"
-BASELINE="$HOST_DIR/apt-baseline.txt"
-SKIPS="$HOST_DIR/base-skip.txt"
 BIN_DIR="$HOME/.local/bin"
 # The checkout this copy of the script came from (base or a bootstrap clone).
 SCRIPT_REPO="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)"
+# shellcheck source-path=SCRIPTDIR source=../../../base/lib/layers.sh
+. "$SCRIPT_REPO/base/lib/layers.sh"
 
 log() { printf '==> %s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -73,6 +80,43 @@ fi
     exit 1
 }
 
+# --- 2b. resolve the layers; refuse an ambiguous layout ---
+sc_resolve_layers
+if ((${#SC_LAYER_ERRORS[@]})); then
+    printf 'Layer layout problem: %s\n' "${SC_LAYER_ERRORS[@]}" >&2
+    exit 1
+fi
+export SERVER_CONFIG_MACHINE="$SC_MACHINE"
+MACHINE_DIR="$SC_MACHINE_DIR"
+# chezmoi's config records the name too (step 5c); a mismatch means this
+# home was set up as another machine, so stop before changing anything.
+CHEZMOI_CFG="$HOME/.config/chezmoi/chezmoi.toml"
+cfg_machine=""
+[ -f "$CHEZMOI_CFG" ] && cfg_machine="$(sed -nE \
+    's/^[[:space:]]*machine[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$CHEZMOI_CFG" | head -n1)"
+if [ -n "$SC_MACHINE" ] && [ -n "$cfg_machine" ] && [ "$cfg_machine" != "$SC_MACHINE" ]; then
+    echo "This machine is named $SC_MACHINE, but $CHEZMOI_CFG says machine = \"$cfg_machine\"; fix one" >&2
+    exit 1
+fi
+MANIFEST="$MACHINE_DIR/host/apt-packages.txt"
+BASELINE="$MACHINE_DIR/host/apt-baseline.txt"
+if [ ! -d "$MACHINE_DIR" ]; then
+    log "Adding the machine layer $(sc_layer_label "$MACHINE_DIR")"
+    CHANGED=1
+fi
+mkdir -p "$MACHINE_DIR/host/scripts.d" "$MACHINE_DIR/devbox-global"
+for layer in "${SC_LAYERS[@]}"; do log "Layer: $(sc_layer_label "$layer")"; done
+# chezmoi has one source dir (server-config/dotfiles), so the layer list it
+# needs for each layer's chezmoi/externals.toml is written where its
+# template (base/chezmoi/layer-externals.tmpl) reads it. Machine-local.
+LAYERS_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/server-config/layers"
+layers_body="$(printf '%s\n' "${SC_LAYERS[@]:1}")"
+if [ "$(cat "$LAYERS_FILE" 2>/dev/null)" != "$layers_body" ]; then
+    mkdir -p "$(dirname "$LAYERS_FILE")"
+    printf '%s\n' "$layers_body" > "$LAYERS_FILE"
+    log "Wrote $LAYERS_FILE (the layers after base, for chezmoi)"
+fi
+
 # Baseline: what the image had marked manual before we chose anything.
 # Drift later = showmanual - baseline - manifest.
 if [ ! -f "$BASELINE" ]; then
@@ -84,38 +128,28 @@ fi
 if [ ! -f "$MANIFEST" ]; then
     log "Seeding $MANIFEST"
     cat > "$MANIFEST" <<'EOF'
-# Host-layer packages this machine adds to the base list
-# (base/base/host/apt-packages.txt), one per line. Not language runtimes,
-# not per-project deps (see installing-dev-tools). Apply with: host/apply.sh
+# Host-layer packages this machine adds to the earlier layers' lists
+# (base/base/host/apt-packages.txt and any others), one per line. Not
+# language runtimes, not per-project deps (see installing-dev-tools).
+# Apply with: host/apply.sh
 EOF
     CHANGED=1
 fi
-
-skipped() { [ -f "$SKIPS" ] && grep -qxF "$1" "$SKIPS"; }
-list() { grep -vhE '^[[:space:]]*(#|$)' "$@" | sed 's/[[:space:]]*$//' | sort -u; }
 
 # --- 3. host scripts (apt repos/keyrings/binaries too fiddly for the manifest) ---
 # Run BEFORE manifest convergence so a script can add an apt repo whose
 # packages the manifest then declares (e.g. install-docker.sh + docker-ce).
 # Each must be idempotent.
-for script in "$BASE_DIR"/base/host/scripts.d/*.sh; do
-    [ -e "$script" ] || continue
-    name="$(basename "$script")"
-    if skipped "$name" || [ -e "$HOST_DIR/scripts.d/$name" ]; then continue; fi
-    log "Running base host script: $name"
-    bash "$script"
-done
-for script in "$HOST_DIR"/scripts.d/*.sh; do
-    [ -e "$script" ] || continue
-    log "Running host script: $script"
+mapfile -t scripts < <(sc_host_scripts)
+for script in "${scripts[@]}"; do
+    log "Running host script: $(sc_layer_label "$script")"
     bash "$script"
 done
 
-# --- 4. converge packages from the manifest ---
-mapfile -t wanted < <(list "$BASE_DIR/base/host/apt-packages.txt" "$MANIFEST")
+# --- 4. converge packages from the manifests ---
+mapfile -t wanted < <(sc_apt_wanted)
 missing=()
 for pkg in "${wanted[@]}"; do
-    skipped "$pkg" && continue
     dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
 done
 if ((${#missing[@]})); then
@@ -145,17 +179,22 @@ if ! have devbox && [ ! -x "$BIN_DIR/devbox" ]; then
     CHANGED=1
 fi
 
-# --- 5b. Devbox Global packages the base needs (rustup, Node) ---
+# --- 5b. Devbox Global: add what the layers list ---
 # Only once Nix exists: installing Nix is its own explicit setup step.
+# The machine layer owns devbox.json/lock (its tracked copy); the layers
+# contribute package names, so this only adds. A tool removed from a list
+# stays installed until removed by hand; machine-audit.sh reports it.
 DEVBOX_GLOBAL="$HOME/.local/share/devbox/global/default/devbox.json"
+DEVBOX_TRACKED="$MACHINE_DIR/devbox-global"
 if have nix && have devbox; then
     global_list="$(devbox global list 2>/dev/null || true)"
-    while IFS= read -r pkg; do
+    while IFS=$'\t' read -r pkg label; do
+        [ -n "$pkg" ] || continue
         grep -qE "^\* ${pkg%@*}(@| |$)" <<<"$global_list" && continue
-        log "Adding $pkg to Devbox Global (base)"
+        log "Adding $pkg to Devbox Global ($label)"
         devbox global add "$pkg"
         CHANGED=1
-    done < <(list "$BASE_DIR/base/devbox-global/packages.txt")
+    done < <(sc_devbox_wanted)
     # Devbox's rustup plugin points RUSTUP_HOME inside Devbox's own state;
     # keep toolchains in the standard, shared ~/.rustup instead.
     if [ -f "$DEVBOX_GLOBAL" ] && python3 - "$DEVBOX_GLOBAL" <<'EOF'
@@ -174,10 +213,26 @@ EOF
         CHANGED=1
     fi
     # Keep the tracked copy in step (installing-dev-tools, "After any install").
-    if [ -d "$SERVER_CONFIG_DIR/devbox-global" ] &&
-       ! cmp -s "$DEVBOX_GLOBAL" "$SERVER_CONFIG_DIR/devbox-global/devbox.json"; then
-        cp "${DEVBOX_GLOBAL%.json}".{json,lock} "$SERVER_CONFIG_DIR/devbox-global/"
-        log "Synced Devbox Global's config into $SERVER_CONFIG_DIR/devbox-global"
+    if [ -f "$DEVBOX_GLOBAL" ] && ! cmp -s "$DEVBOX_GLOBAL" "$DEVBOX_TRACKED/devbox.json"; then
+        cp "${DEVBOX_GLOBAL%.json}".{json,lock} "$DEVBOX_TRACKED/"
+        log "Synced Devbox Global's config into $DEVBOX_TRACKED"
+        CHANGED=1
+    fi
+    # The machine's own list: what it has that no other layer lists. Seeded
+    # once from the live config; after that, a tool added by hand goes here
+    # (or in a shared layer's list), or the audit reports it as unlisted.
+    if [ ! -f "$DEVBOX_TRACKED/packages.txt" ]; then
+        listed="$(sc_devbox_wanted | cut -f1 | sed 's/@.*//')"
+        {
+            echo "# Devbox Global packages this machine adds to the earlier layers'"
+            echo "# lists (base/base/devbox-global/packages.txt and any others)."
+            echo "# apply.sh adds what is missing; machine-audit.sh reports packages"
+            echo "# installed but listed nowhere. See installing-dev-tools."
+            sc_devbox_installed "$DEVBOX_GLOBAL" | while IFS= read -r entry; do
+                grep -qxF -- "${entry%@*}" <<<"$listed" || printf '%s\n' "$entry"
+            done
+        } > "$DEVBOX_TRACKED/packages.txt"
+        log "Seeded $DEVBOX_TRACKED/packages.txt from Devbox Global"
         CHANGED=1
     fi
     # A fresh rustup has no toolchain, and the repo-env installer needs cargo.
@@ -189,10 +244,10 @@ EOF
         CHANGED=1
     fi
 else
-    log "Nix/Devbox not present yet: skipping base Devbox Global packages"
+    log "Nix/Devbox not present yet: skipping Devbox Global packages"
 fi
 
-CHEZMOI_CFG="$HOME/.config/chezmoi/chezmoi.toml"
+# --- 5c. chezmoi config ---
 if [ ! -f "$CHEZMOI_CFG" ]; then
     mkdir -p "$(dirname "$CHEZMOI_CFG")"
     printf 'sourceDir = "%s"\numask = 0o22\n' "$SERVER_CONFIG_DIR/dotfiles" > "$CHEZMOI_CFG"
@@ -202,6 +257,17 @@ elif ! grep -qE '^[[:space:]]*umask[[:space:]]*=' "$CHEZMOI_CFG"; then
     # this script (umask 022) wrote, and chezmoi diff never comes clean.
     log "Adding umask = 0o22 to $CHEZMOI_CFG"
     sed -i '1a umask = 0o22' "$CHEZMOI_CFG"
+    CHANGED=1
+fi
+# The machine's name as template data ({{ .machine }}), so shared dotfiles
+# can differ per machine where they must.
+if [ -n "$SC_MACHINE" ] && [ -z "$cfg_machine" ]; then
+    if grep -qE '^[[:space:]]*\[data\][[:space:]]*$' "$CHEZMOI_CFG"; then
+        sed -i "/^[[:space:]]*\[data\][[:space:]]*\$/a\    machine = \"$SC_MACHINE\"" "$CHEZMOI_CFG"
+    else
+        printf '\n[data]\n    machine = "%s"\n' "$SC_MACHINE" >> "$CHEZMOI_CFG"
+    fi
+    log "Set machine = \"$SC_MACHINE\" in $CHEZMOI_CFG's [data]"
     CHANGED=1
 fi
 
@@ -258,7 +324,7 @@ else
     log "No changes: machine matches the manifest."
 fi
 unrecorded=$(comm -23 <(apt-mark showmanual | sort -u) \
-    <(list "$BASE_DIR/base/host/apt-packages.txt" "$MANIFEST" "$BASELINE") || true)
+    <({ sc_apt_wanted; sc_list "$BASELINE"; } | sort -u) || true)
 if [ -n "$unrecorded" ]; then
     log "Drift — manually installed but in neither manifest nor baseline:"
     printf '    %s\n' $unrecorded

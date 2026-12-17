@@ -5,7 +5,8 @@
 # The claude-rc@.service template itself is dotfile-layer state (chezmoi).
 # What is NOT dotfile state, and so lives in the host layer, is the linger
 # flag and the list of repos that should have a supervisor. The list is data,
-# kept apart in host/claude-rc-repos.txt, so this script is identical on every
+# kept apart in the machine layer's host/claude-rc-repos.txt (server-config's
+# own host/, or machines/<name>/host/ in a shared repo), so this script is identical on every
 # machine and updates by copying the template. See the
 # running-persistent-agents skill.
 #
@@ -16,10 +17,18 @@
 set -euo pipefail
 
 SERVER_CONFIG_DIR="${SERVER_CONFIG_DIR:-$HOME/server-config}"
+MACHINE_DIR="$SERVER_CONFIG_DIR"
+LAYERS_LIB="$SERVER_CONFIG_DIR/base/base/lib/layers.sh"
+if [ -f "$LAYERS_LIB" ]; then
+    # shellcheck source-path=SCRIPTDIR source=../../../base/lib/layers.sh
+    . "$LAYERS_LIB"
+    sc_resolve_layers
+    MACHINE_DIR="$SC_MACHINE_DIR"
+fi
 # The manifest: directory names under ~/repos, one per line, # comments.
 # It is the record of which repos are meant to have a supervisor;
 # `new-project --serve <repo>` appends to it.
-REPOS_FILE="$SERVER_CONFIG_DIR/host/claude-rc-repos.txt"
+REPOS_FILE="$MACHINE_DIR/host/claude-rc-repos.txt"
 REPOS=()
 if [ -f "$REPOS_FILE" ]; then
     while read -r line; do
