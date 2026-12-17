@@ -67,7 +67,13 @@ Try each level; stop at the first that works.
    skip-if-present, symlink into `~/.local/bin`. For host-level tools.
 5. **Wrapped official installer** — when the installer does real work
    (auth, platform detection, self-update). Codify, don't just run it:
-   - download and skim the script; pin a version; never pipe blindly
+   - download the script, read it, and pin a version if it takes one
+   - record the SHA-256 of the script you read. The recorded invocation
+     downloads to a temp file, checks that hash, and only then runs it,
+     so a later run can't execute a script nobody reviewed. Never pipe a
+     download straight into a shell. When upstream changes the script,
+     the check fails: read the new version, then update the hash.
+     Example: `base/dotfiles/scripts/install-codex-standalone.sh`
    - disable profile modification where supported
      (e.g. `PROFILE=/dev/null` or
      `PROFILE=~/.config/shell/bashrc.d/20-<tool>.sh`)
@@ -83,7 +89,12 @@ Never install tools from a devbox `init_hook` (runs every shell entry).
 ## Agent skills and global agent config
 
 For globally installed skill packs, record each source repo, one per line,
-in `$SERVER_CONFIG_DIR/agent-skills.txt`. Make Node, npm, and npx
+in `$SERVER_CONFIG_DIR/agent-skills.txt`. A line is either `owner/repo`,
+which follows the default branch, or `owner/repo@<tag or full commit>`,
+which pins it. Pin sources you don't control: `skills update` keeps a
+pinned source at its commit, so nothing new from it runs until you have
+read the upstream changes and moved the pin. Your own packs can follow
+the default branch. Make Node, npm, and npx
 available before replaying the list. This example installs for both
 Codex and Claude Code. To target a different set of agents, edit the
 list after `--agent`.
@@ -99,13 +110,30 @@ list after `--agent`.
 ```
 
 Installed copies don't update themselves, so refresh them whenever the
-packs change, and as part of a machine audit. `--discover` also installs
-skills added to a source since it was first installed; plain `update`
-only refreshes the ones already there:
+packs change, and as part of a machine audit:
 
 ```bash
-npx -y skills update --global --discover --yes </dev/null
+npx -y skills update --global
 ```
+
+This refreshes the skills already installed. In a terminal, it asks
+before installing an update that the skills.sh security audits flag.
+Without a terminal, as in an agent's shell, it installs the update and
+prints the warning, so read the output and report any flagged skill.
+
+A skill that a source added after it was installed isn't installed by
+`update`, only listed (`N new skills available from <source>: ...`; the
+list is cut off after five names, and
+`npx skills add <source> --list` shows them all). Read a new skill's
+`SKILL.md` and scripts before installing it, then install it by name:
+
+```bash
+npx -y skills add <owner/repo> --global --agent codex claude-code \
+    --skill <name> --yes </dev/null
+```
+
+Don't use `skills update --discover` for this. It installs every new
+skill from every tracked source without asking, even in a terminal.
 
 `--skill '*'` installs every skill the source repo exposes. The Skills
 CLI finds skills under `skills/`, and also in the source repo's own
