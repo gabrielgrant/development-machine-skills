@@ -12,8 +12,10 @@ until someone does them again.
    is *manual* (OAuth or device code); on a rebuild, expect each CLI to
    ask again.
 2. **Node in login shells.** The Skills CLI runs through `npx`.
-3. **Global skill pack.** Recorded in `agent-skills.txt`, then replayed
-   and kept fresh with `skills update --global --discover`
+3. **Global skill pack.** Recorded in `agent-skills.txt` (third-party
+   sources pinned to a commit), then replayed and kept fresh with
+   `skills update --global`. Skills a source adds later are reviewed,
+   then installed by name
    ([installing-dev-tools](../../installing-dev-tools/SKILL.md#agent-skills-and-global-agent-config)).
    Skills that only matter in some repos are installed in those repos
    instead.
