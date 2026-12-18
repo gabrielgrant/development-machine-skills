@@ -68,7 +68,13 @@ differ, don't use `--numeric-ids` — fix ownership on the destination after).
    rsync -aHAXSi --ignore-existing --omit-dir-times --exclude='/migration/' \
      "$MIG/old-home/" "$HOME/"
    ```
-10. Now run the **setting-up-dev-machine** skill (etckeeper first). Move
+10. Now run the **setting-up-dev-machine** skill (etckeeper first).
+    The copied server-config carries the old image's apt baseline
+    (`host/apt-baseline.txt`); delete it first so the first `apply.sh`
+    snapshots the new image's instead. If several machines share the
+    server-config, the baseline is in `machines/<name>/host/`, and the
+    machine's name comes across in `~/.config/server-config/machine`:
+    keep it when the new server replaces the old one. Move
     aside copied installer-managed dirs before reinstalling their tools
     (`mv ~/.rustup ~/.rustup.old` etc.), reinstall via
     **installing-dev-tools**, then restore useful caches/config from the

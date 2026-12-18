@@ -122,7 +122,8 @@ There are two ways to keep several machines' tooling in step:
 To add a machine to a shared repo, clone it with `--recurse-submodules`,
 write the name to `~/.config/server-config/machine`, and run
 `host/apply.sh`. That creates `machines/<name>/` and snapshots its apt
-baseline. To turn a one-machine repo into a shared one, move its
+baseline. To rebuild or replace a machine, do the same with its existing
+name, so `apply.sh` picks up its `machines/<name>/`. To turn a one-machine repo into a shared one, move its
 machine-only files (the table above, plus anything in `host/` or
 `devbox-global/packages.txt` that the other machines shouldn't get) into
 `machines/<name>/`, then name the machine and rerun `apply.sh`.

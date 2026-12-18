@@ -52,7 +52,9 @@ and rerun it.
 For a machine that joins a server-config shared with other machines,
 clone that repo with `--recurse-submodules` instead, write the machine's
 name to `~/.config/server-config/machine`, and run its `host/apply.sh`.
-Its own files then go in `machines/<name>/` instead of `host/`.
+Its own files then go in `machines/<name>/` instead of `host/`. To
+rebuild a machine that already has a `machines/<name>/`, reuse that
+name.
 [Several machines](../../base/README.md#several-machines)
 
 Open a fresh Bash login shell after the first apply. Before committing,
