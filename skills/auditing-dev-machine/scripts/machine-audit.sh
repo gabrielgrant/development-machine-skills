@@ -94,7 +94,7 @@ while IFS= read -r bin; do
     else
         for rec in $bin_records; do
             if grep -vE '^[[:space:]]*(#|echo|printf|log)([[:space:]]|$)' "$rec" 2>/dev/null |
-                    grep -qwF -- "$name"; then
+                    grep -wF -- "$name" >/dev/null; then
                 owner="${rec#"$SERVER_CONFIG_DIR"/}"
                 break
             fi
@@ -162,7 +162,7 @@ else
     pkg_drift=0
     while IFS= read -r entry; do
         [ -n "$entry" ] || continue
-        if ! cut -f1 <<<"$wanted" | sed 's/@.*//' | grep -qxF -- "${entry%@*}"; then
+        if ! cut -f1 <<<"$wanted" | sed 's/@.*//' | grep -xF -- "${entry%@*}" >/dev/null; then
             echo "unlisted: $entry (in no layer's devbox-global/packages.txt, or skipped)"
             pkg_drift=1
         fi

@@ -65,7 +65,7 @@ sc_resolve_layers() {
             real="$(realpath -m "$dir")"
             if [ ! -d "$dir" ]; then
                 SC_LAYER_ERRORS+=("layers.txt lists $line, which is not a directory under $root (submodule not checked out?)")
-            elif printf '%s\n' "${seen[@]}" | grep -qxF -- "$real"; then
+            elif printf '%s\n' "${seen[@]}" | grep -xF -- "$real" >/dev/null; then
                 SC_LAYER_ERRORS+=("layers.txt lists $line, which is already a layer (base, the repo root and the machine layer are implicit)")
             else
                 SC_LAYERS+=("$dir")
@@ -90,6 +90,9 @@ sc_layer_label() {
 
 # Non-comment, trimmed lines of the named files (missing files ignored).
 # Safe under set -e/pipefail: a file of only comments is not a failure.
+# (Under pipefail, never end a pipeline with grep -q: it exits at the first
+# match, the writer can die of SIGPIPE, and the pipeline then reads as false.
+# grep ... >/dev/null reads all its input.)
 sc_list() {
     local f
     for f in "$@"; do
@@ -108,10 +111,10 @@ sc_skipped_after() {
     for ((j = i + 1; j < ${#SC_LAYERS[@]}; j++)); do
         if [ "$kind" = host ]; then
             sc_list "${SC_LAYERS[j]}/host/skip.txt" "${SC_LAYERS[j]}/host/base-skip.txt" |
-                grep -qxF -- "$item" && return 0
+                grep -xF -- "$item" >/dev/null && return 0
         else
             sc_list "${SC_LAYERS[j]}/devbox-global/skip.txt" | sed 's/@.*//' |
-                grep -qxF -- "${item%@*}" && return 0
+                grep -xF -- "${item%@*}" >/dev/null && return 0
         fi
     done
     return 1

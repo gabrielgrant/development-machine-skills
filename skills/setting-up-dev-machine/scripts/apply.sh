@@ -238,7 +238,7 @@ EOF
     # A fresh rustup has no toolchain, and the repo-env installer needs cargo.
     eval "$(devbox global shellenv 2>/dev/null)" || true
     hash -r
-    if have rustup && ! rustup default 2>/dev/null | grep -q .; then
+    if have rustup && ! rustup default 2>/dev/null | grep . >/dev/null; then
         log "Selecting rustup's stable toolchain as the default"
         rustup default stable
         CHANGED=1
