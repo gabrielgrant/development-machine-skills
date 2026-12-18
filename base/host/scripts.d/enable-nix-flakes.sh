@@ -11,7 +11,7 @@ CONF=/etc/nix/nix.custom.conf   # the installer's file for local settings
 LINE="extra-experimental-features = flakes"
 
 command -v nix >/dev/null 2>&1 || { echo "==> nix not installed; skipping flakes"; exit 0; }
-if nix config show experimental-features 2>/dev/null | grep -qw flakes; then
+if nix config show experimental-features 2>/dev/null | grep -w flakes >/dev/null; then
     exit 0
 fi
 if [ ! -f "$CONF" ] || ! grep -q 'include nix.custom.conf' /etc/nix/nix.conf 2>/dev/null; then

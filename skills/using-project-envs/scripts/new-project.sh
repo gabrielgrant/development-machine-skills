@@ -198,7 +198,7 @@ REPOS_REL="${REPOS_FILE#"$SERVER_CONFIG_DIR"/}"
 with_line() {
     local c
     c="$(cat; echo x)"; c="${c%x}"
-    if printf '%s' "$c" | grep -qxF -- "$1"; then printf '%s' "$c"; return; fi
+    if printf '%s' "$c" | grep -xF -- "$1" >/dev/null; then printf '%s' "$c"; return; fi
     if [ -n "$c" ] && [ "${c: -1}" != $'\n' ]; then c+=$'\n'; fi
     printf '%s%s\n' "$c" "$1"
 }
@@ -212,7 +212,7 @@ commit_record() {
         { echo "    $SERVER_CONFIG_DIR has no commits yet; not committed"; return 0; }
     head_blob="$("${g[@]}" rev-parse -q --verify "HEAD:$REPOS_REL" || true)"
     if [ -n "$head_blob" ] &&
-       "${g[@]}" cat-file blob "$head_blob" | grep -qxF -- "$repo"; then
+       "${g[@]}" cat-file blob "$head_blob" | grep -xF -- "$repo" >/dev/null; then
         return 0    # already committed
     fi
     if [ -n "$head_blob" ]; then
